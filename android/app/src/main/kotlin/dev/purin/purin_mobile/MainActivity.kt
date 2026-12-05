@@ -12,6 +12,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 
 class MainActivity : FlutterActivity() {
     private val signals by lazy { MobileSignals.get(this) }
@@ -23,9 +24,13 @@ class MainActivity : FlutterActivity() {
     private var island: IslandNotifications? = null
     private var connectors: AndroidConnectorHost? = null
     private var connectorChannel: MethodChannel? = null
+    private var updateChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        updateChannel = MethodChannel(messenger, "dev.purin/updates", StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()).also { it.setMethodCallHandler(AndroidUpdates(this)::handle) }
         connectors = AndroidConnectorHost(this).also { host ->
             connectorChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.purin/android_connectors")
                 .also { it.setMethodCallHandler(host::handle) }
@@ -42,6 +47,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        updateChannel?.setMethodCallHandler(null)
+        updateChannel = null
         connectorChannel?.setMethodCallHandler(null)
         connectorChannel = null
         connectors?.close()

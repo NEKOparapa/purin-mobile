@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import '../l10n/app_language.dart';
 import 'pairing_scanner.dart';
 import '../data/agent_api.dart';
+import '../data/app_updates.dart';
 import '../data/mobile_session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/shared.dart';
+import '../widgets/mobile_update_section.dart';
 import 'memory_screen.dart';
 import 'mobile_connectors_screen.dart';
 
@@ -127,7 +129,11 @@ class ConnectionScreen extends StatelessWidget {
                               icon: Icons.settings_outlined,
                             ),
                             title: context.tr('应用设置'),
-                            subtitle: context.tr('选择界面主题和语言'),
+                            subtitle: context.tr(
+                              mobileUpdates.supported
+                                  ? '界面主题、语言与版本更新'
+                                  : '选择界面主题和语言',
+                            ),
                             trailing: Text(
                               _themeLabel(context, mode),
                               style: TextStyle(
@@ -1198,6 +1204,10 @@ class _AppearanceSettingsScreenState extends State<_AppearanceSettingsScreen> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
                   children: [
+                    if (mobileUpdates.supported) ...[
+                      MobileUpdateSection(updates: mobileUpdates),
+                      const SizedBox(height: 24),
+                    ],
                     SettingsSection(
                       title: context.tr('界面主题'),
                       footer: context.tr('外观偏好仅保存在当前设备上，切换后立即生效。'),

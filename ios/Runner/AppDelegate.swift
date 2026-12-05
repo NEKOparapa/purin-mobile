@@ -22,6 +22,30 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    FlutterMethodChannel(name: "dev.purin/updates", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "installedVersion":
+          let bundle = Bundle.main
+          guard let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                let number = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+                let build = Int(number), let id = bundle.bundleIdentifier else {
+            result(FlutterError(code: "version", message: "Missing bundle version", details: nil))
+            return
+          }
+          result(["version": version, "build": build, "bundleId": id, "country": Locale.current.regionCode ?? "US"])
+        case "openStore":
+          guard let args = call.arguments as? [String: Any],
+                let id = args["id"] as? Int, id > 0,
+                let url = URL(string: "https://apps.apple.com/app/id\(id)") else {
+            result(FlutterError(code: "store", message: "Invalid App Store ID", details: nil))
+            return
+          }
+          UIApplication.shared.open(url, options: [:]) { opened in result(opened) }
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
     mobileSignals.register(with: engineBridge.applicationRegistrar.messenger())
     screenshots.register(with: engineBridge.applicationRegistrar.messenger())
     connectors.register(with: engineBridge.applicationRegistrar.messenger())

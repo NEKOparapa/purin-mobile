@@ -57,6 +57,23 @@ iOS 工程使用相同的 Flutter 界面与协议、Keychain 和局域网用途�
 
 iOS 真机签名时将 Runner 和 PurinBroadcast 两个目标加入同一个 App Group（`group.dev.purin.purinMobile.screenshots`）。旧版 iOS 的屏幕广播扩展使用该共享容器暂存截图，供主应用恢复运行时上传。
 
+## 版本和更新
+
+打开「设置 → 应用设置 → 版本更新」可查看已安装的版本、构建号并手动检查更新。应用启动时也会检查更新，配对前即可使用。
+
+- Android 首次安装请从[移动端发布页](https://github.com/NEKOparapa/purin-mobile/releases/latest)下载 `android.apk`。发现新版后，点击「下载并安装」。应用会校验安装包大小和 SHA-256，再交给 Android 确认安装。系统首次询问安装来源时，可授权 Purin 后返回继续安装。旧开发包使用调试签名，Android 无法直接用正式签名覆盖它；卸载开发包会清除本机数据。
+- iPhone 按实际安装包的 Bundle ID 和设备地区查询 App Store。该地区有更高版本时，点击「打开 App Store」更新；应用尚未上架时，设置页会显示对应状态。
+
+Android 和 iOS 共用 `pubspec.yaml` 的版本号。首个正式版为 `0.0.1+2`，其中 `2` 是 Android 的 versionCode，也是 iOS 的构建号。Android 按构建号判断能否升级。发布下个补丁版时运行：
+
+```sh
+python tool/release.py bump patch
+```
+
+该命令同时递增补丁版本和构建号，也支持 `minor` 和 `major`。提交版本改动后，推送与版本相符的 `vX.Y.Z` 标签。GitHub Actions 会检查通用 APK 的版本、架构和签名，将 `android.apk` 及其更新清单 `mobile-update.json` 一并发布。
+
+正式 Android 构建从仓库 Actions Secrets 读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。后续版本须沿用同一签名密钥。iOS 的正式分发通过 App Store Connect 提交。
+
 ## 静态检查
 
 服务地址必须填写根地址，不要附加 `/v1`；非根路径会在保存连接前被拒绝。后端的 Python 模块拆分不影响本端协议，本端不调用旧 `/v1/profile`。在相邻 Purin 后端仓库运行 `uv run python tools/check_clients.py`，会启动隔离的本机后端并通过 `tool/backend_smoke.dart` 验证实际网络客户端、共享对话历史、截图上传及提问回答，无需模拟器或模型密钥。

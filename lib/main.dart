@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'l10n/app_language.dart';
@@ -8,12 +9,14 @@ import 'data/mobile_store.dart';
 import 'data/mobile_signals.dart';
 import 'data/device_inbox.dart';
 import 'data/agent_api.dart';
+import 'data/app_updates.dart';
 import 'widgets/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const PurinApp());
+  if (mobileUpdates.supported) unawaited(mobileUpdates.check());
 }
 
 @pragma('vm:entry-point')

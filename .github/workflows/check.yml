@@ -21,6 +21,11 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib
       - run: flutter analyze
       - if: runner.os == 'Linux'
+        run: flutter test
+      - if: runner.os == 'Linux'
         run: flutter build apk --debug
+      - if: runner.os == 'Linux'
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
       - if: runner.os == 'macOS'
         run: flutter build ios --simulator
