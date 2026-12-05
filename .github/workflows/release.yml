@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag (for example v0.0.1). Leave blank for a debug preview.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -16,14 +21,36 @@ jobs:
   build:
     if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
+      - name: Resolve source commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="$GITHUB_SHA"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Expected an existing stable release tag in vX.Y.Z format"
+              exit 1
+            fi
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+            echo "Building $RELEASE_TAG at $commit"
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
+          ref: ${{ steps.source.outputs.commit }}
           persist-credentials: false
       - name: Validate version
         run: |
           args=()
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then args+=(--tag "$GITHUB_REF_NAME"); fi
+          if [[ -n "$RELEASE_TAG" ]]; then args+=(--tag "$RELEASE_TAG"); fi
           python3 tool/release.py info "${args[@]}" > "$RUNNER_TEMP/version.json"
           python3 -m unittest discover -s tool -p 'test_release.py'
       - uses: actions/setup-java@v5
@@ -38,7 +65,7 @@ jobs:
       - run: flutter pub get
       - run: flutter test
       - name: Build signed release APK
-        if: github.event_name == 'push'
+        if: env.RELEASE_TAG != ''
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -58,43 +85,72 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS" | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-signer"
           flutter build apk --release
       - name: Build manual preview
-        if: github.event_name == 'workflow_dispatch'
+        if: env.RELEASE_TAG == ''
         run: flutter build apk --debug
       - name: Verify the installable APK and create the update manifest
         run: |
           dir=build/release-assets
           mkdir -p "$dir"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ -n "$RELEASE_TAG" ]]; then
             apk="$dir/android.apk"
             cp build/app/outputs/flutter-apk/app-release.apk "$apk"
           else
             apk="$dir/android-debug-preview.apk"
             cp build/app/outputs/flutter-apk/app-debug.apk "$apk"
           fi
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-signers"
-          signer=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-signers")
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "$signer" = "$(cat "$RUNNER_TEMP/expected-signer")"
-          fi
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "Verifying $apk with Android Build Tools $(basename "$tools")"
+          "$tools/apksigner" verify --print-certs-pem "$apk" > "$RUNNER_TEMP/apk-signers"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging"
-          version=$(jq -r .version "$RUNNER_TEMP/version.json")
-          build=$(jq -r .build "$RUNNER_TEMP/version.json")
-          grep -F "package: name='dev.purin.purin_mobile' versionCode='$build' versionName='$version'" "$RUNNER_TEMP/apk-badging"
-          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-entries"
-          for abi in armeabi-v7a arm64-v8a x86_64; do
-            grep -Fxq "lib/$abi/libflutter.so" "$RUNNER_TEMP/apk-entries"
-          done
+          python3 - "$apk" <<'PY'
+          import hashlib, json, os, re, ssl, sys, zipfile
+          from pathlib import Path
+
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          official = bool(os.environ["RELEASE_TAG"])
+          certs = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                             (tmp / "apk-signers").read_text(), re.DOTALL)
+          fingerprints = {hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest() for cert in certs}
+          if len(fingerprints) != 1:
+              sys.exit(f"Expected one APK signing certificate, found {sorted(fingerprints)}")
+          signer = fingerprints.pop()
+          print(f"APK signing certificate SHA-256: {signer}")
+          if official:
+              expected = (tmp / "expected-signer").read_text().strip()
+              if signer != expected:
+                  sys.exit(f"Expected APK signing certificate {expected}, found {signer}")
+          (tmp / "actual-signer").write_text(signer)
+
+          package = next((line for line in (tmp / "apk-badging").read_text().splitlines()
+                          if line.startswith("package: ")), "")
+          attrs = dict(re.findall(r"\b([A-Za-z]+)='([^']*)'", package))
+          version = json.loads((tmp / "version.json").read_text())
+          expected = {"name": "dev.purin.purin_mobile", "versionCode": str(version["build"]),
+                      "versionName": version["version"]}
+          for field, value in expected.items():
+              if attrs.get(field) != value:
+                  sys.exit(f"Expected APK {field}={value!r}, found {attrs.get(field)!r}")
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              entries = set(archive.namelist())
+              libraries = ["libflutter.so", "libapp.so"] if official else ["libflutter.so"]
+              for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
+                  for library in libraries:
+                      entry = f"lib/{abi}/{library}"
+                      if entry not in entries or archive.getinfo(entry).file_size == 0:
+                          sys.exit(f"Missing or empty Android native library: {entry}")
+          print(f"Verified {attrs['name']} {attrs['versionName']}+{attrs['versionCode']} for all three ABIs")
+          PY
+          signer=$(cat "$RUNNER_TEMP/actual-signer")
           python3 tool/release.py manifest "$apk" --certificate "$signer" > "$dir/mobile-update.json"
       - uses: actions/upload-artifact@v7
         with:
-          name: android-${{ github.event_name == 'push' && 'release' || 'debug-preview' }}
+          name: android-${{ env.RELEASE_TAG != '' && 'release' || 'debug-preview' }}
           path: build/release-assets/
           if-no-files-found: error
           compression-level: 0
 
   publish:
-    if: github.event_name == 'push'
+    if: needs.build.outputs.tag != ''
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -104,10 +160,12 @@ jobs:
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.build.outputs.tag }}
+      BUILT_COMMIT: ${{ needs.build.outputs.commit }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ needs.build.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -115,6 +173,11 @@ jobs:
           path: assets
       - name: Verify and publish the GitHub release
         run: |
+          current_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+          if [[ "$current_commit" != "$BUILT_COMMIT" ]]; then
+            echo "::error::Tag $TAG now points to $current_commit; the APK was built from $BUILT_COMMIT"
+            exit 1
+          fi
           manifest=assets/mobile-update.json
           draft=true
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
