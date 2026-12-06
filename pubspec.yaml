@@ -1,7 +1,7 @@
 name: purin_mobile
 description: Flutter mobile client for Purin Agent conversations and activity capture.
 publish_to: none
-version: 0.0.1+2
+version: 0.0.2+3
 
 environment:
   sdk: ^3.12.2
