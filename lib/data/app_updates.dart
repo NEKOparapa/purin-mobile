@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:yaml/yaml.dart';
 
 enum UpdateStatus {
   idle,
@@ -29,22 +30,65 @@ final _stable = RegExp(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$');
 const _timeout = Duration(seconds: 25);
 
 class _AndroidRelease {
-  _AndroidRelease.fromJson(Map<String, dynamic> json)
-    : version = json['version'] as String,
-      build = json['build'] as int,
-      fileName = json['apk'] as String? ?? 'android.apk',
-      size = json['size'] as int,
-      hash = json['sha256'] as String {
+  _AndroidRelease(
+    this.version,
+    this.build,
+    this.fileName,
+    this.size,
+    this.algorithm,
+    this.hash,
+  ) {
     if (!_stable.hasMatch(version) ||
         !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*\.apk$').hasMatch(fileName) ||
         build < 1 ||
         build > 2100000000 ||
-        size < 1 ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+        size < 1) {
       throw const FormatException('Invalid mobile release');
     }
   }
+
+  factory _AndroidRelease.fromYaml(String body) {
+    final manifest = loadYaml(body) as YamlMap;
+    final files = manifest['files'] as YamlList;
+    final file = files.whereType<YamlMap>().singleWhere(
+      (file) => file['url'] == 'Purin-android.apk',
+    );
+    final encoded = file['sha512'] as String;
+    final digest = base64Decode(encoded);
+    if (digest.length != 64 ||
+        base64Encode(digest) != encoded ||
+        (manifest.containsKey('path') && manifest['path'] != file['url']) ||
+        (manifest.containsKey('sha512') && manifest['sha512'] != encoded)) {
+      throw const FormatException('Invalid APK entry in latest.yml');
+    }
+    return _AndroidRelease(
+      manifest['version'] as String,
+      manifest['build'] as int,
+      file['url'] as String,
+      file['size'] as int,
+      sha512,
+      Digest(digest).toString(),
+    );
+  }
+
+  factory _AndroidRelease.fromLegacyJson(String body) {
+    final manifest = jsonDecode(body) as Map<String, dynamic>;
+    final hash = manifest['sha256'] as String;
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+      throw const FormatException('Invalid APK SHA-256');
+    }
+    return _AndroidRelease(
+      manifest['version'] as String,
+      manifest['build'] as int,
+      manifest['apk'] as String? ?? 'android.apk',
+      manifest['size'] as int,
+      sha256,
+      hash,
+    );
+  }
+
   final String version, fileName, hash;
+  final Hash algorithm;
   final int build, size;
   Uri get apk => Uri.parse('$_repo/download/v$version/$fileName');
 }
@@ -105,7 +149,7 @@ class MobileUpdates extends ChangeNotifier {
     }).whenComplete(() => _pending = null);
   }
 
-  Future<Map<String, dynamic>?> _readJson(
+  Future<String?> _readText(
     http.Client client,
     Uri uri, {
     bool allowMissing = false,
@@ -113,8 +157,9 @@ class MobileUpdates extends ChangeNotifier {
     final response = await client
         .send(http.Request('GET', uri))
         .timeout(_timeout);
-    if (allowMissing && response.statusCode == 404) return null;
     if (response.statusCode != 200) {
+      await response.stream.listen(null).cancel();
+      if (allowMissing && response.statusCode == 404) return null;
       throw HttpException('HTTP ${response.statusCode}');
     }
     final bytes = <int>[];
@@ -124,7 +169,22 @@ class MobileUpdates extends ChangeNotifier {
       }
       bytes.addAll(chunk);
     }
-    return jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    return utf8.decode(bytes);
+  }
+
+  Future<_AndroidRelease?> _readAndroidRelease(http.Client client) async {
+    final latest = await _readText(
+      client,
+      Uri.parse('$_repo/latest/download/latest.yml'),
+      allowMissing: true,
+    );
+    if (latest != null) return _AndroidRelease.fromYaml(latest);
+    final legacy = await _readText(
+      client,
+      Uri.parse('$_repo/latest/download/mobile-update.json'),
+      allowMissing: true,
+    );
+    return legacy == null ? null : _AndroidRelease.fromLegacyJson(legacy);
   }
 
   Future<void> check() => _run((client) async {
@@ -139,16 +199,11 @@ class MobileUpdates extends ChangeNotifier {
     version = info!['version'] as String;
     build = info['build'] as int;
     if (isAndroid) {
-      final json = await _readJson(
-        client,
-        Uri.parse('$_repo/latest/download/mobile-update.json'),
-        allowMissing: true,
-      );
-      if (json == null) {
+      final release = await _readAndroidRelease(client);
+      if (release == null) {
         _set(UpdateStatus.unpublished);
         return;
       }
-      final release = _AndroidRelease.fromJson(json);
       // Android upgrades by versionCode, including migrations that reset the display version.
       if (release.build > build!) {
         _release = release;
@@ -157,7 +212,7 @@ class MobileUpdates extends ChangeNotifier {
     } else {
       final bundle = info['bundleId'] as String;
       final country = info['country'] as String?;
-      final json = await _readJson(
+      final body = await _readText(
         client,
         Uri.https('itunes.apple.com', '/lookup', {
           'bundleId': bundle,
@@ -168,7 +223,8 @@ class MobileUpdates extends ChangeNotifier {
           'entity': 'software',
         }),
       );
-      final apps = (json!['results'] as List)
+      final json = jsonDecode(body!) as Map<String, dynamic>;
+      final apps = (json['results'] as List)
           .whereType<Map<String, dynamic>>()
           .where(
             (item) =>
@@ -235,7 +291,8 @@ class MobileUpdates extends ChangeNotifier {
   Future<bool> _matches(File file, _AndroidRelease release) async =>
       await file.exists() &&
       await file.length() == release.size &&
-      (await sha256.bind(file.openRead()).first).toString() == release.hash;
+      (await release.algorithm.bind(file.openRead()).first).toString() ==
+          release.hash;
 
   Future<void> _download(
     http.Client client,

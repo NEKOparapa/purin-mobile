@@ -1,9 +1,10 @@
+import base64
 import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
-from release import bump_version, check_previous, make_manifest, read_version
+from release import bump_version, check_previous, latest_from_legacy, make_manifests, read_version
 
 
 class VersionTests(unittest.TestCase):
@@ -38,16 +39,28 @@ class VersionTests(unittest.TestCase):
         apk = self.pubspec.parent / "Purin-android.apk"
         apk.write_bytes(b"some apk content")
         cert = "f3" * 32
-        self.assertEqual(make_manifest("0.0.2", 9, apk, cert), {
+        legacy, latest = make_manifests("0.0.2", 9, apk, cert)
+        self.assertEqual(legacy, {
             "version": "0.0.2", "build": 9, "apk": "Purin-android.apk",
             "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
             "size": 16, "certificateSha256": cert,
         })
+        digest = base64.b64encode(hashlib.sha512(apk.read_bytes()).digest()).decode("ascii")
+        self.assertEqual(latest,
+                         f'version: "0.0.2"\nfiles:\n  - url: "Purin-android.apk"\n'
+                         f'    sha512: "{digest}"\n    size: 16\npath: "Purin-android.apk"\n'
+                         f'sha512: "{digest}"\nbuild: 9\ncertificateSha256: "{cert}"\n')
+        # Older JSON feeds did not carry an APK filename.
+        del legacy["apk"]
+        self.assertEqual(latest_from_legacy(apk, legacy), latest)
+        for change in ({"size": 99}, {"sha256": "0" * 64}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "does not match"):
+                latest_from_legacy(apk, dict(legacy, **change))
         with self.assertRaises(ValueError):
-            make_manifest("0.0.2", 9, apk, "")
+            make_manifests("0.0.2", 9, apk, "")
         apk.write_bytes(b"")
         with self.assertRaises(ValueError):
-            make_manifest("0.0.2", 9, apk, cert)
+            make_manifests("0.0.2", 9, apk, cert)
 
     def test_upgrades_require_higher_semver_build_and_the_same_certificate(self):
         previous = dict(version="0.0.9", build=8, certificateSha256="f3" * 32)

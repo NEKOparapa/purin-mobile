@@ -9,22 +9,40 @@ import 'package:http/testing.dart';
 import 'package:purin_mobile/data/app_updates.dart';
 
 const _releases = 'https://github.com/NEKOparapa/purin-mobile/releases';
-const _manifestUrl = '$_releases/latest/download/mobile-update.json';
+const _manifestUrl = '$_releases/latest/download/latest.yml';
+const _legacyUrl = '$_releases/latest/download/mobile-update.json';
 const _apkUrl = '$_releases/download/v0.0.1/Purin-android.apk';
 const _bundle = 'dev.purin.mobile';
 final _apk = utf8.encode('verified APK fixture');
 
-http.Response _manifest({int build = 2, String? apk = 'Purin-android.apk'}) =>
-    http.Response(
-      jsonEncode({
-        'version': '0.0.1',
-        'build': build,
-        'apk': ?apk,
-        'size': _apk.length,
-        'sha256': sha256.convert(_apk).toString(),
-      }),
-      200,
-    );
+http.Response _manifest({
+  int build = 2,
+  String apk = 'Purin-android.apk',
+  String? checksum,
+}) {
+  final hash = checksum ?? base64Encode(sha512.convert(_apk).bytes);
+  return http.Response('''
+version: 0.0.1
+files:
+  - url: $apk
+    sha512: "$hash"
+    size: ${_apk.length}
+path: $apk
+sha512: "$hash"
+build: $build
+''', 200);
+}
+
+http.Response _legacyManifest({String? apk}) => http.Response(
+  jsonEncode({
+    'version': '0.0.1',
+    'build': 2,
+    'apk': ?apk,
+    'size': _apk.length,
+    'sha256': sha256.convert(_apk).toString(),
+  }),
+  200,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -105,24 +123,37 @@ void main() {
     },
   );
 
-  test(
-    'Android supports releases created before the APK filename was included',
-    () async {
-      final updates = controller(
-        respond: (url) => url.toString() == _manifestUrl
-            ? _manifest(apk: null)
-            : http.Response.bytes(_apk, 200),
-        nativeAction: (_) => 'opened',
-      );
-      await updates.check();
-      await updates.update();
-      expect(updates.status, UpdateStatus.opened);
-      expect(
-        requests.last.toString(),
-        '$_releases/download/v0.0.1/android.apk',
-      );
-    },
-  );
+  for (final name in [null, 'Purin-android.apk']) {
+    test(
+      'Android supports a legacy SHA-256 feed with APK name $name',
+      () async {
+        final updates = controller(
+          respond: (url) => switch (url.toString()) {
+            _manifestUrl => http.Response('', 404),
+            _legacyUrl => _legacyManifest(apk: name),
+            _ => http.Response.bytes(_apk, 200),
+          },
+          nativeAction: (_) => 'opened',
+        );
+        await updates.check();
+        await updates.update();
+        expect(updates.status, UpdateStatus.opened);
+        expect(requests.map((url) => url.toString()), [
+          _manifestUrl,
+          _legacyUrl,
+          '$_releases/download/v0.0.1/${name ?? 'android.apk'}',
+        ]);
+      },
+    );
+  }
+
+  test('a malformed SHA-512 does not downgrade to the legacy feed', () async {
+    final updates = controller(respond: (_) => _manifest(checksum: 'AAAA'));
+    await updates.check();
+    expect(updates.status, UpdateStatus.error);
+    await updates.update();
+    expect(requests.single.toString(), _manifestUrl);
+  });
 
   test(
     'Android only downloads an APK filename from the release directory',
@@ -192,6 +223,7 @@ void main() {
       expect(requests.map((url) => url.toString()), [
         _manifestUrl,
         _manifestUrl,
+        _legacyUrl,
         _manifestUrl,
       ]);
       expect(

@@ -45,6 +45,14 @@ jobs:
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
+      - name: Keep the workflow's release tooling for historical tags
+        run: |
+          python3 -m unittest discover -s tool -p 'test_release.py'
+          cp tool/release.py "$RUNNER_TEMP/release.py"
+      - uses: actions/checkout@v6
+        if: steps.source.outputs.commit != github.sha
+        with:
           ref: ${{ steps.source.outputs.commit }}
           persist-credentials: false
       - name: Validate version
@@ -52,7 +60,6 @@ jobs:
           args=()
           if [[ -n "$RELEASE_TAG" ]]; then args+=(--tag "$RELEASE_TAG"); fi
           python3 tool/release.py info "${args[@]}" > "$RUNNER_TEMP/version.json"
-          python3 -m unittest discover -s tool -p 'test_release.py'
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -141,7 +148,8 @@ jobs:
           print(f"Verified {attrs['name']} {attrs['versionName']}+{attrs['versionCode']} for all three ABIs")
           PY
           signer=$(cat "$RUNNER_TEMP/actual-signer")
-          python3 tool/release.py manifest "$apk" --certificate "$signer" > "$dir/mobile-update.json"
+          python3 "$RUNNER_TEMP/release.py" manifest "$apk" --pubspec pubspec.yaml --certificate "$signer" \
+            --latest "$dir/latest.yml" > "$dir/mobile-update.json"
       - uses: actions/upload-artifact@v7
         with:
           name: android-${{ env.RELEASE_TAG != '' && 'release' || 'debug-preview' }}
@@ -165,7 +173,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.build.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -179,6 +186,7 @@ jobs:
             exit 1
           fi
           manifest=assets/mobile-update.json
+          latest=assets/latest.yml
           draft=true
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
             draft=$(jq -r .isDraft "$RUNNER_TEMP/release.json")
@@ -197,20 +205,30 @@ jobs:
             fi
             # Versions through v0.0.2 request android.apk directly.
             ln assets/Purin-android.apk assets/android.apk
-            gh release upload "$TAG" assets/Purin-android.apk 'assets/android.apk#旧版应用内更新' "$manifest" --clobber
+            gh release upload "$TAG" assets/Purin-android.apk 'assets/android.apk#旧版应用内更新' "$latest" "$manifest" --clobber
           else
-            gh release download "$TAG" --pattern mobile-update.json --dir "$RUNNER_TEMP/published"
+            gh release download "$TAG" --pattern mobile-update.json --pattern Purin-android.apk --dir "$RUNNER_TEMP/published"
             manifest="$RUNNER_TEMP/published/mobile-update.json"
             jq -e --slurpfile built assets/mobile-update.json \
               '[.version,.build,.certificateSha256] == ($built[0] | [.version,.build,.certificateSha256])' "$manifest"
+            # Rebuilt APKs can differ. Bind the new feed to the bytes already distributed.
+            latest="$RUNNER_TEMP/published/latest.yml"
+            python3 tool/release.py latest-from-legacy "$RUNNER_TEMP/published/Purin-android.apk" "$manifest" > "$latest"
+            assets_json=$(gh release view "$TAG" --json assets)
+            if ! jq -e 'any(.assets[]; .name == "latest.yml")' <<< "$assets_json" > /dev/null; then
+              gh release upload "$TAG" "$latest"
+            fi
           fi
           id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
           gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" > "$RUNNER_TEMP/remote-assets.json"
           manifest_digest="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
-          jq -e --slurpfile m "$manifest" --arg digest "$manifest_digest" --argjson size "$(stat -c %s "$manifest")" '
+          latest_digest="sha256:$(sha256sum "$latest" | cut -d' ' -f1)"
+          jq -e --slurpfile m "$manifest" --arg digest "$manifest_digest" --argjson size "$(stat -c %s "$manifest")" \
+            --arg latest_digest "$latest_digest" --argjson latest_size "$(stat -c %s "$latest")" '
             def valid_apk($filename):
               any(.[]; .name == $filename and .state == "uploaded" and .size == $m[0].size and .digest == ("sha256:" + $m[0].sha256));
-            length == 3 and valid_apk("Purin-android.apk") and valid_apk("android.apk") and
+            length == 4 and valid_apk("Purin-android.apk") and valid_apk("android.apk") and
+            any(.[]; .name == "latest.yml" and .state == "uploaded" and .size == $latest_size and .digest == $latest_digest) and
             any(.[]; .name == "mobile-update.json" and .state == "uploaded" and .size == $size and .digest == $digest)
           ' "$RUNNER_TEMP/remote-assets.json"
           if [[ "$draft" == true ]]; then
