@@ -35,11 +35,12 @@ class VersionTests(unittest.TestCase):
             read_version("version: 1.0.0+7\nversion: malformed\n")
 
     def test_manifest_binds_apk_bytes_to_version_build_and_certificate(self):
-        apk = self.pubspec.parent / "android.apk"
+        apk = self.pubspec.parent / "Purin-android.apk"
         apk.write_bytes(b"some apk content")
         cert = "f3" * 32
         self.assertEqual(make_manifest("0.0.2", 9, apk, cert), {
-            "version": "0.0.2", "build": 9, "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+            "version": "0.0.2", "build": 9, "apk": "Purin-android.apk",
+            "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
             "size": 16, "certificateSha256": cert,
         })
         with self.assertRaises(ValueError):

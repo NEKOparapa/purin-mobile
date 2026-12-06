@@ -92,10 +92,10 @@ jobs:
           dir=build/release-assets
           mkdir -p "$dir"
           if [[ -n "$RELEASE_TAG" ]]; then
-            apk="$dir/android.apk"
+            apk="$dir/Purin-android.apk"
             cp build/app/outputs/flutter-apk/app-release.apk "$apk"
           else
-            apk="$dir/android-debug-preview.apk"
+            apk="$dir/Purin-android-debug-preview.apk"
             cp build/app/outputs/flutter-apk/app-debug.apk "$apk"
           fi
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
@@ -183,7 +183,9 @@ jobs:
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
             draft=$(jq -r .isDraft "$RUNNER_TEMP/release.json")
           else
-            gh release create "$TAG" --verify-tag --draft --title "Purin Mobile $TAG" --generate-notes
+            download_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/Purin-android.apk"
+            gh release create "$TAG" --verify-tag --draft --title "Purin Mobile $TAG" \
+              --notes "[下载 Purin-android.apk]($download_url)" --generate-notes
           fi
           if [[ "$draft" == true ]]; then
             previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
@@ -193,7 +195,9 @@ jobs:
               gh release download "$previous" --pattern mobile-update.json --dir "$RUNNER_TEMP/previous"
               python3 tool/release.py check-previous "$manifest" "$RUNNER_TEMP/previous/mobile-update.json"
             fi
-            gh release upload "$TAG" assets/android.apk "$manifest" --clobber
+            # Versions through v0.0.2 request android.apk directly.
+            ln assets/Purin-android.apk assets/android.apk
+            gh release upload "$TAG" assets/Purin-android.apk 'assets/android.apk#旧版应用内更新' "$manifest" --clobber
           else
             gh release download "$TAG" --pattern mobile-update.json --dir "$RUNNER_TEMP/published"
             manifest="$RUNNER_TEMP/published/mobile-update.json"
@@ -204,8 +208,9 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" > "$RUNNER_TEMP/remote-assets.json"
           manifest_digest="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
           jq -e --slurpfile m "$manifest" --arg digest "$manifest_digest" --argjson size "$(stat -c %s "$manifest")" '
-            length == 2 and
-            any(.[]; .name == "android.apk" and .state == "uploaded" and .size == $m[0].size and .digest == ("sha256:" + $m[0].sha256)) and
+            def valid_apk($filename):
+              any(.[]; .name == $filename and .state == "uploaded" and .size == $m[0].size and .digest == ("sha256:" + $m[0].sha256));
+            length == 3 and valid_apk("Purin-android.apk") and valid_apk("android.apk") and
             any(.[]; .name == "mobile-update.json" and .state == "uploaded" and .size == $size and .digest == $digest)
           ' "$RUNNER_TEMP/remote-assets.json"
           if [[ "$draft" == true ]]; then

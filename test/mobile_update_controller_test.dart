@@ -10,19 +10,21 @@ import 'package:purin_mobile/data/app_updates.dart';
 
 const _releases = 'https://github.com/NEKOparapa/purin-mobile/releases';
 const _manifestUrl = '$_releases/latest/download/mobile-update.json';
-const _apkUrl = '$_releases/download/v0.0.1/android.apk';
+const _apkUrl = '$_releases/download/v0.0.1/Purin-android.apk';
 const _bundle = 'dev.purin.mobile';
 final _apk = utf8.encode('verified APK fixture');
 
-http.Response _manifest({int build = 2}) => http.Response(
-  jsonEncode({
-    'version': '0.0.1',
-    'build': build,
-    'size': _apk.length,
-    'sha256': sha256.convert(_apk).toString(),
-  }),
-  200,
-);
+http.Response _manifest({int build = 2, String? apk = 'Purin-android.apk'}) =>
+    http.Response(
+      jsonEncode({
+        'version': '0.0.1',
+        'build': build,
+        'apk': ?apk,
+        'size': _apk.length,
+        'sha256': sha256.convert(_apk).toString(),
+      }),
+      200,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -100,6 +102,38 @@ void main() {
       );
       expect(await apk.readAsBytes(), _apk);
       expect(nativeCalls[2].arguments, first);
+    },
+  );
+
+  test(
+    'Android supports releases created before the APK filename was included',
+    () async {
+      final updates = controller(
+        respond: (url) => url.toString() == _manifestUrl
+            ? _manifest(apk: null)
+            : http.Response.bytes(_apk, 200),
+        nativeAction: (_) => 'opened',
+      );
+      await updates.check();
+      await updates.update();
+      expect(updates.status, UpdateStatus.opened);
+      expect(
+        requests.last.toString(),
+        '$_releases/download/v0.0.1/android.apk',
+      );
+    },
+  );
+
+  test(
+    'Android only downloads an APK filename from the release directory',
+    () async {
+      final updates = controller(
+        respond: (_) => _manifest(apk: '../other.apk'),
+      );
+      await updates.check();
+      expect(updates.status, UpdateStatus.error);
+      await updates.update();
+      expect(requests.single.toString(), _manifestUrl);
     },
   );
 

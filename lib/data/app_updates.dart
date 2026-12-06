@@ -32,9 +32,11 @@ class _AndroidRelease {
   _AndroidRelease.fromJson(Map<String, dynamic> json)
     : version = json['version'] as String,
       build = json['build'] as int,
+      fileName = json['apk'] as String? ?? 'android.apk',
       size = json['size'] as int,
       hash = json['sha256'] as String {
     if (!_stable.hasMatch(version) ||
+        !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*\.apk$').hasMatch(fileName) ||
         build < 1 ||
         build > 2100000000 ||
         size < 1 ||
@@ -42,9 +44,9 @@ class _AndroidRelease {
       throw const FormatException('Invalid mobile release');
     }
   }
-  final String version, hash;
+  final String version, fileName, hash;
   final int build, size;
-  Uri get apk => Uri.parse('$_repo/download/v$version/android.apk');
+  Uri get apk => Uri.parse('$_repo/download/v$version/$fileName');
 }
 
 int _compareStoreVersions(String left, String right) {

@@ -69,7 +69,7 @@ def make_manifest(version, build, apk, certificate):
         raise ValueError("The APK is empty")
     with apk.open("rb") as source:
         sha256 = hashlib.file_digest(source, "sha256").hexdigest()
-    return dict(version=version, build=build, sha256=sha256, size=size,
+    return dict(version=version, build=build, apk=apk.name, sha256=sha256, size=size,
                 certificateSha256=certificate)
 
 
