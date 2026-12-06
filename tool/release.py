@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 import tempfile
 
 
@@ -63,41 +62,19 @@ def bump_version(path, target):
     return label
 
 
-def make_manifests(version, build, apk, certificate):
+def make_manifest(version, build, apk, certificate):
     version_numbers(version)
     if type(build) is not int or not 1 <= build <= MAX_BUILD:
         raise ValueError("Invalid Android build number")
     if not isinstance(certificate, str) or not re.fullmatch(r"[a-f0-9]{64}", certificate):
         raise ValueError("Expected a SHA-256 signing certificate digest")
-    sha256, sha512 = hashlib.sha256(), hashlib.sha512()
-    size = 0
     with apk.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            size += len(chunk)
-            sha256.update(chunk)
-            sha512.update(chunk)
+        size = os.fstat(source.fileno()).st_size
+        digest = base64.b64encode(hashlib.file_digest(source, "sha512").digest()).decode("ascii")
     if size == 0:
         raise ValueError("The APK is empty")
-    legacy = dict(version=version, build=build, apk=apk.name, sha256=sha256.hexdigest(),
-                  size=size, certificateSha256=certificate)
-    # JSON-quoted strings are valid YAML scalars, even for numeric-looking digests.
-    name = json.dumps(apk.name)
-    digest = json.dumps(base64.b64encode(sha512.digest()).decode("ascii"))
-    latest = (
-        f"version: {json.dumps(version)}\n"
-        f"files:\n  - url: {name}\n    sha512: {digest}\n    size: {size}\n"
-        f"path: {name}\nsha512: {digest}\n"
-        f"build: {build}\ncertificateSha256: {json.dumps(certificate)}\n"
-    )
-    return legacy, latest
-
-
-def latest_from_legacy(apk, previous):
-    legacy, latest = make_manifests(previous["version"], previous["build"], apk,
-                                    previous["certificateSha256"])
-    if previous["sha256"] != legacy["sha256"] or previous["size"] != legacy["size"]:
-        raise ValueError("Published APK does not match the legacy manifest digest and size")
-    return latest
+    return dict(version=version, build=build, certificateSha256=certificate,
+                files=[dict(url=apk.name, sha512=digest, size=size)])
 
 
 def check_previous(current, previous):
@@ -108,6 +85,15 @@ def check_previous(current, previous):
         raise ValueError("Release signing certificate differs from the previous APK")
 
 
+def check_published(built, published, apk):
+    for field in ("version", "build", "certificateSha256"):
+        if built[field] != published[field]:
+            raise ValueError(f"Published {field} differs from the tagged build")
+    expected = make_manifest(built["version"], built["build"], apk, built["certificateSha256"])
+    if published["files"] != expected["files"]:
+        raise ValueError("Published APK does not match latest.yml")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -115,38 +101,38 @@ def main():
     bump.add_argument("target", help="major, minor, patch or a higher X.Y.Z")
     info = commands.add_parser("info", help="Read the Flutter version and build number")
     info.add_argument("--tag", help="Require the specified Git tag to match the Flutter version")
-    manifest = commands.add_parser("manifest", help="Write mobile-update.json content to stdout")
+    manifest = commands.add_parser("manifest", help="Write latest.yml to stdout")
     manifest.add_argument("apk", type=Path)
     manifest.add_argument("--certificate", required=True, help="APK signing certificate SHA-256")
-    manifest.add_argument("--latest", type=Path, help="Also write the canonical latest.yml")
-    manifest.add_argument("--pubspec", type=Path, default=PUBSPEC)
-    backfill = commands.add_parser("latest-from-legacy", help="Generate latest.yml from a verified published APK and its JSON manifest")
-    backfill.add_argument("apk", type=Path)
-    backfill.add_argument("legacy", type=Path)
     compare = commands.add_parser("check-previous", help="Check version and certificate continuity")
     compare.add_argument("current", type=Path)
     compare.add_argument("previous", type=Path)
+    verify = commands.add_parser("check-published", help="Verify the existing release against the tagged build")
+    verify.add_argument("built", type=Path)
+    verify.add_argument("published", type=Path)
+    verify.add_argument("apk", type=Path)
     args = parser.parse_args()
     try:
         if args.action == "bump":
             print(bump_version(PUBSPEC, args.target))
-        elif args.action == "latest-from-legacy":
-            previous = json.loads(args.legacy.read_text(encoding="utf-8"))
-            sys.stdout.buffer.write(latest_from_legacy(args.apk, previous).encode("utf-8"))
+            return
+        if args.action == "info":
+            version, build = read_version(PUBSPEC.read_text(encoding="utf-8"))
+            if args.tag is not None and args.tag != f"v{version}":
+                raise ValueError(f"Tag {args.tag!r} does not match pubspec version v{version}")
+            print(json.dumps(dict(version=version, build=build)))
+            return
+
+        # Only release CI needs PyYAML. Local version bumps use the standard library.
+        import yaml
+        if args.action == "manifest":
+            version, build = read_version(PUBSPEC.read_text(encoding="utf-8"))
+            result = make_manifest(version, build, args.apk, args.certificate)
+            print(yaml.safe_dump(result, sort_keys=False), end="")
         elif args.action == "check-previous":
-            check_previous(json.loads(args.current.read_text()), json.loads(args.previous.read_text()))
-        else:
-            pubspec = args.pubspec if args.action == "manifest" else PUBSPEC
-            version, build = read_version(pubspec.read_text(encoding="utf-8"))
-            if args.action == "info":
-                if args.tag is not None and args.tag != f"v{version}":
-                    raise ValueError(f"Tag {args.tag!r} does not match pubspec version v{version}")
-                result = dict(version=version, build=build)
-            else:
-                result, latest = make_manifests(version, build, args.apk, args.certificate)
-                if args.latest:
-                    args.latest.write_text(latest, encoding="utf-8", newline="\n")
-            print(json.dumps(result, indent=2))
+            check_previous(yaml.safe_load(args.current.read_text()), yaml.safe_load(args.previous.read_text()))
+        elif args.action == "check-published":
+            check_published(yaml.safe_load(args.built.read_text()), yaml.safe_load(args.published.read_text()), args.apk)
     except (ValueError, OSError, KeyError) as error:
         parser.exit(1, f"{error}\n")
 

@@ -77,7 +77,7 @@ internal class AndroidUpdates(private val activity: MainActivity) {
 }
 
 internal fun cachedUpdateApk(cacheDir: File, path: String?): File {
-    val expected = File(cacheDir.canonicalFile, "updates/android.apk")
+    val expected = File(cacheDir.canonicalFile, "updates/Purin-android.apk")
     require(path != null && File(path).isAbsolute && File(path).canonicalFile == expected && expected.isFile) {
         "更新安装包不存在或位置无效"
     }

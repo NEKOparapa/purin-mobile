@@ -70,9 +70,7 @@ Android 和 iOS 共用 `pubspec.yaml` 的版本号。首个正式版为 `0.0.1+2
 python tool/release.py bump patch
 ```
 
-该命令同时递增补丁版本和构建号，也支持 `minor` 和 `major`。提交版本改动后，推送与版本相符的 `vX.Y.Z` 标签。GitHub Actions 会检查通用 APK 的版本、架构和签名，并发布 `Purin-android.apk`。Android 与桌面 Windows 使用各自发布页的 `latest.yml`，其中记录版本、安装包文件名、大小和 SHA-512。Android 清单还包含构建号和签名证书指纹。
-
-v0.0.1 和 v0.0.2 的 Android 客户端通过 `mobile-update.json` 和 `android.apk` 更新。发布流程从同一份签名 APK 生成这两个兼容附件，旧版继续按 SHA-256 校验。
+该命令同时递增补丁版本和构建号，也支持 `minor` 和 `major`。提交版本改动后，推送与版本相符的 `vX.Y.Z` 标签。GitHub Actions 会检查通用 APK 的版本、架构和签名，发布 `Purin-android.apk` 和 `latest.yml`。Android 与桌面 Windows 使用各自发布页的 `latest.yml`，其中记录版本、安装包文件名、大小和 SHA-512。Android 清单还包含构建号和签名证书指纹。手动运行 Android release 工作流可生成供测试下载的调试包。
 
 正式 Android 构建从仓库 Actions Secrets 读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。后续版本须沿用同一签名密钥。iOS 的正式分发通过 App Store Connect 提交。
 

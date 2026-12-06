@@ -4,11 +4,6 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Existing release tag (for example v0.0.1). Leave blank for a debug preview.
-        type: string
-        required: false
 
 permissions:
   contents: read
@@ -22,44 +17,25 @@ jobs:
     if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
     outputs:
-      tag: ${{ steps.source.outputs.tag }}
-      commit: ${{ steps.source.outputs.commit }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
-      - name: Resolve source commit
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          commit="$GITHUB_SHA"
-          if [[ -n "$RELEASE_TAG" ]]; then
-            if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "::error::Expected an existing stable release tag in vX.Y.Z format"
-              exit 1
-            fi
-            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)
-            echo "Building $RELEASE_TAG at $commit"
-          fi
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Keep the workflow's release tooling for historical tags
-        run: |
-          python3 -m unittest discover -s tool -p 'test_release.py'
-          cp tool/release.py "$RUNNER_TEMP/release.py"
-      - uses: actions/checkout@v6
-        if: steps.source.outputs.commit != github.sha
+      - uses: actions/setup-python@v6
         with:
-          ref: ${{ steps.source.outputs.commit }}
-          persist-credentials: false
+          python-version: '3.13'
+      - run: python3 -m pip install PyYAML==6.0.3
       - name: Validate version
+        id: version
         run: |
           args=()
           if [[ -n "$RELEASE_TAG" ]]; then args+=(--tag "$RELEASE_TAG"); fi
           python3 tool/release.py info "${args[@]}" > "$RUNNER_TEMP/version.json"
+          python3 -m unittest discover -s tool -p 'test_release.py'
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -148,8 +124,7 @@ jobs:
           print(f"Verified {attrs['name']} {attrs['versionName']}+{attrs['versionCode']} for all three ABIs")
           PY
           signer=$(cat "$RUNNER_TEMP/actual-signer")
-          python3 "$RUNNER_TEMP/release.py" manifest "$apk" --pubspec pubspec.yaml --certificate "$signer" \
-            --latest "$dir/latest.yml" > "$dir/mobile-update.json"
+          python3 tool/release.py manifest "$apk" --certificate "$signer" > "$dir/latest.yml"
       - uses: actions/upload-artifact@v7
         with:
           name: android-${{ env.RELEASE_TAG != '' && 'release' || 'debug-preview' }}
@@ -158,7 +133,7 @@ jobs:
           compression-level: 0
 
   publish:
-    if: needs.build.outputs.tag != ''
+    if: github.event_name == 'push' && !github.event.deleted
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -168,12 +143,16 @@ jobs:
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.build.outputs.tag }}
+      TAG: ${{ github.ref_name }}
       BUILT_COMMIT: ${{ needs.build.outputs.commit }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install PyYAML==6.0.3
       - uses: actions/download-artifact@v8
         with:
           name: android-release
@@ -185,8 +164,7 @@ jobs:
             echo "::error::Tag $TAG now points to $current_commit; the APK was built from $BUILT_COMMIT"
             exit 1
           fi
-          manifest=assets/mobile-update.json
-          latest=assets/latest.yml
+          files=assets
           draft=true
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
             draft=$(jq -r .isDraft "$RUNNER_TEMP/release.json")
@@ -200,37 +178,25 @@ jobs:
               --jq '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))) | .tag_name' \
               | sort -V | tail -1)
             if [[ -n "$previous" ]]; then
-              gh release download "$previous" --pattern mobile-update.json --dir "$RUNNER_TEMP/previous"
-              python3 tool/release.py check-previous "$manifest" "$RUNNER_TEMP/previous/mobile-update.json"
+              gh release download "$previous" --pattern latest.yml --dir "$RUNNER_TEMP/previous"
+              python3 tool/release.py check-previous assets/latest.yml "$RUNNER_TEMP/previous/latest.yml"
             fi
-            # Versions through v0.0.2 request android.apk directly.
-            ln assets/Purin-android.apk assets/android.apk
-            gh release upload "$TAG" assets/Purin-android.apk 'assets/android.apk#旧版应用内更新' "$latest" "$manifest" --clobber
+            gh release upload "$TAG" assets/Purin-android.apk assets/latest.yml --clobber
           else
-            gh release download "$TAG" --pattern mobile-update.json --pattern Purin-android.apk --dir "$RUNNER_TEMP/published"
-            manifest="$RUNNER_TEMP/published/mobile-update.json"
-            jq -e --slurpfile built assets/mobile-update.json \
-              '[.version,.build,.certificateSha256] == ($built[0] | [.version,.build,.certificateSha256])' "$manifest"
-            # Rebuilt APKs can differ. Bind the new feed to the bytes already distributed.
-            latest="$RUNNER_TEMP/published/latest.yml"
-            python3 tool/release.py latest-from-legacy "$RUNNER_TEMP/published/Purin-android.apk" "$manifest" > "$latest"
-            assets_json=$(gh release view "$TAG" --json assets)
-            if ! jq -e 'any(.assets[]; .name == "latest.yml")' <<< "$assets_json" > /dev/null; then
-              gh release upload "$TAG" "$latest"
-            fi
+            files="$RUNNER_TEMP/published"
+            gh release download "$TAG" --pattern latest.yml --pattern Purin-android.apk --dir "$files"
+            python3 tool/release.py check-published assets/latest.yml "$files/latest.yml" "$files/Purin-android.apk"
           fi
           id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
           gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" > "$RUNNER_TEMP/remote-assets.json"
-          manifest_digest="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
-          latest_digest="sha256:$(sha256sum "$latest" | cut -d' ' -f1)"
-          jq -e --slurpfile m "$manifest" --arg digest "$manifest_digest" --argjson size "$(stat -c %s "$manifest")" \
-            --arg latest_digest "$latest_digest" --argjson latest_size "$(stat -c %s "$latest")" '
-            def valid_apk($filename):
-              any(.[]; .name == $filename and .state == "uploaded" and .size == $m[0].size and .digest == ("sha256:" + $m[0].sha256));
-            length == 4 and valid_apk("Purin-android.apk") and valid_apk("android.apk") and
-            any(.[]; .name == "latest.yml" and .state == "uploaded" and .size == $latest_size and .digest == $latest_digest) and
-            any(.[]; .name == "mobile-update.json" and .state == "uploaded" and .size == $size and .digest == $digest)
-          ' "$RUNNER_TEMP/remote-assets.json"
+          jq -e 'map(.name) | sort == ["Purin-android.apk","latest.yml"]' "$RUNNER_TEMP/remote-assets.json"
+          for name in Purin-android.apk latest.yml; do
+            file="$files/$name"
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg name "$name" --arg digest "$digest" --argjson size "$(stat -c %s "$file")" \
+              'any(.[]; .name == $name and .state == "uploaded" and .size == $size and .digest == $digest)' \
+              "$RUNNER_TEMP/remote-assets.json"
+          done
           if [[ "$draft" == true ]]; then
             gh release edit "$TAG" --draft=false --latest
           fi

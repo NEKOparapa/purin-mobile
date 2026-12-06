@@ -25,72 +25,40 @@ enum UpdateStatus {
 final mobileUpdates = MobileUpdates();
 
 const _repo = 'https://github.com/NEKOparapa/purin-mobile/releases';
+const _apkName = 'Purin-android.apk';
 const _channel = MethodChannel('dev.purin/updates');
 final _stable = RegExp(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$');
 const _timeout = Duration(seconds: 25);
 
 class _AndroidRelease {
-  _AndroidRelease(
-    this.version,
-    this.build,
-    this.fileName,
-    this.size,
-    this.algorithm,
-    this.hash,
-  ) {
-    if (!_stable.hasMatch(version) ||
-        !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*\.apk$').hasMatch(fileName) ||
-        build < 1 ||
-        build > 2100000000 ||
-        size < 1) {
-      throw const FormatException('Invalid mobile release');
-    }
-  }
+  _AndroidRelease(this.version, this.build, this.size, this.digest);
 
   factory _AndroidRelease.fromYaml(String body) {
     final manifest = loadYaml(body) as YamlMap;
     final files = manifest['files'] as YamlList;
     final file = files.whereType<YamlMap>().singleWhere(
-      (file) => file['url'] == 'Purin-android.apk',
+      (file) => file['url'] == _apkName,
     );
+    final version = manifest['version'] as String;
+    final build = manifest['build'] as int;
+    final size = file['size'] as int;
     final encoded = file['sha512'] as String;
     final digest = base64Decode(encoded);
-    if (digest.length != 64 ||
-        base64Encode(digest) != encoded ||
-        (manifest.containsKey('path') && manifest['path'] != file['url']) ||
-        (manifest.containsKey('sha512') && manifest['sha512'] != encoded)) {
+    if (!_stable.hasMatch(version) ||
+        build < 1 ||
+        build > 2100000000 ||
+        size < 1 ||
+        digest.length != 64 ||
+        base64Encode(digest) != encoded) {
       throw const FormatException('Invalid APK entry in latest.yml');
     }
-    return _AndroidRelease(
-      manifest['version'] as String,
-      manifest['build'] as int,
-      file['url'] as String,
-      file['size'] as int,
-      sha512,
-      Digest(digest).toString(),
-    );
+    return _AndroidRelease(version, build, size, Digest(digest));
   }
 
-  factory _AndroidRelease.fromLegacyJson(String body) {
-    final manifest = jsonDecode(body) as Map<String, dynamic>;
-    final hash = manifest['sha256'] as String;
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
-      throw const FormatException('Invalid APK SHA-256');
-    }
-    return _AndroidRelease(
-      manifest['version'] as String,
-      manifest['build'] as int,
-      manifest['apk'] as String? ?? 'android.apk',
-      manifest['size'] as int,
-      sha256,
-      hash,
-    );
-  }
-
-  final String version, fileName, hash;
-  final Hash algorithm;
+  final String version;
+  final Digest digest;
   final int build, size;
-  Uri get apk => Uri.parse('$_repo/download/v$version/$fileName');
+  Uri get apk => Uri.parse('$_repo/download/v$version/$_apkName');
 }
 
 int _compareStoreVersions(String left, String right) {
@@ -172,21 +140,6 @@ class MobileUpdates extends ChangeNotifier {
     return utf8.decode(bytes);
   }
 
-  Future<_AndroidRelease?> _readAndroidRelease(http.Client client) async {
-    final latest = await _readText(
-      client,
-      Uri.parse('$_repo/latest/download/latest.yml'),
-      allowMissing: true,
-    );
-    if (latest != null) return _AndroidRelease.fromYaml(latest);
-    final legacy = await _readText(
-      client,
-      Uri.parse('$_repo/latest/download/mobile-update.json'),
-      allowMissing: true,
-    );
-    return legacy == null ? null : _AndroidRelease.fromLegacyJson(legacy);
-  }
-
   Future<void> check() => _run((client) async {
     _release = null;
     _storeId = null;
@@ -199,12 +152,16 @@ class MobileUpdates extends ChangeNotifier {
     version = info!['version'] as String;
     build = info['build'] as int;
     if (isAndroid) {
-      final release = await _readAndroidRelease(client);
-      if (release == null) {
+      final latestManifest = await _readText(
+        client,
+        Uri.parse('$_repo/latest/download/latest.yml'),
+        allowMissing: true,
+      );
+      if (latestManifest == null) {
         _set(UpdateStatus.unpublished);
         return;
       }
-      // Android upgrades by versionCode, including migrations that reset the display version.
+      final release = _AndroidRelease.fromYaml(latestManifest);
       if (release.build > build!) {
         _release = release;
         latest = release.version;
@@ -259,7 +216,7 @@ class MobileUpdates extends ChangeNotifier {
     if (release == null) return;
     final dir = Directory('${(await cacheDirectory()).path}/updates');
     await dir.create(recursive: true);
-    final apk = File('${dir.path}/android.apk');
+    final apk = File('${dir.path}/$_apkName');
     progress = null;
     _set(UpdateStatus.downloading);
     if (!await _matches(apk, release)) {
@@ -291,8 +248,7 @@ class MobileUpdates extends ChangeNotifier {
   Future<bool> _matches(File file, _AndroidRelease release) async =>
       await file.exists() &&
       await file.length() == release.size &&
-      (await release.algorithm.bind(file.openRead()).first).toString() ==
-          release.hash;
+      await sha512.bind(file.openRead()).first == release.digest;
 
   Future<void> _download(
     http.Client client,

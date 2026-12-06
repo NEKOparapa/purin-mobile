@@ -10,7 +10,6 @@ import 'package:purin_mobile/data/app_updates.dart';
 
 const _releases = 'https://github.com/NEKOparapa/purin-mobile/releases';
 const _manifestUrl = '$_releases/latest/download/latest.yml';
-const _legacyUrl = '$_releases/latest/download/mobile-update.json';
 const _apkUrl = '$_releases/download/v0.0.1/Purin-android.apk';
 const _bundle = 'dev.purin.mobile';
 final _apk = utf8.encode('verified APK fixture');
@@ -27,22 +26,9 @@ files:
   - url: $apk
     sha512: "$hash"
     size: ${_apk.length}
-path: $apk
-sha512: "$hash"
 build: $build
 ''', 200);
 }
-
-http.Response _legacyManifest({String? apk}) => http.Response(
-  jsonEncode({
-    'version': '0.0.1',
-    'build': 2,
-    'apk': ?apk,
-    'size': _apk.length,
-    'sha256': sha256.convert(_apk).toString(),
-  }),
-  200,
-);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -113,7 +99,7 @@ void main() {
       ]);
       final first = nativeCalls[1].arguments as Map;
       expect(first['build'], 2);
-      final apk = File('${cache.path}/updates/android.apk');
+      final apk = File('${cache.path}/updates/Purin-android.apk');
       expect(
         await FileSystemEntity.identical(first['path'] as String, apk.path),
         isTrue,
@@ -123,31 +109,7 @@ void main() {
     },
   );
 
-  for (final name in [null, 'Purin-android.apk']) {
-    test(
-      'Android supports a legacy SHA-256 feed with APK name $name',
-      () async {
-        final updates = controller(
-          respond: (url) => switch (url.toString()) {
-            _manifestUrl => http.Response('', 404),
-            _legacyUrl => _legacyManifest(apk: name),
-            _ => http.Response.bytes(_apk, 200),
-          },
-          nativeAction: (_) => 'opened',
-        );
-        await updates.check();
-        await updates.update();
-        expect(updates.status, UpdateStatus.opened);
-        expect(requests.map((url) => url.toString()), [
-          _manifestUrl,
-          _legacyUrl,
-          '$_releases/download/v0.0.1/${name ?? 'android.apk'}',
-        ]);
-      },
-    );
-  }
-
-  test('a malformed SHA-512 does not downgrade to the legacy feed', () async {
+  test('a malformed SHA-512 prevents the APK download', () async {
     final updates = controller(respond: (_) => _manifest(checksum: 'AAAA'));
     await updates.check();
     expect(updates.status, UpdateStatus.error);
@@ -223,7 +185,6 @@ void main() {
       expect(requests.map((url) => url.toString()), [
         _manifestUrl,
         _manifestUrl,
-        _legacyUrl,
         _manifestUrl,
       ]);
       expect(
