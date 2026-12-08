@@ -255,8 +255,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _settingsButton() => IconButton(
     tooltip: context.tr('设置'),
-    icon: const Icon(Icons.settings_outlined),
-    iconSize: 22,
+    icon: const Settings2Icon(),
+    iconSize: 20,
+    color: Theme.of(context).colorScheme.onSurface,
     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     onPressed: _settings,
   );

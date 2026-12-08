@@ -11,6 +11,7 @@ import 'package:purin_mobile/screens/schedule_screen.dart';
 import 'package:purin_mobile/widgets/app_theme.dart';
 import 'package:purin_mobile/widgets/chat_bubble.dart';
 import 'package:purin_mobile/widgets/mascot_island.dart';
+import 'package:purin_mobile/widgets/shared.dart';
 
 class _Session extends MobileSession {
   _Session([AgentApi? api]) : super(DeviceStore(), api ?? AgentApi()) {
@@ -275,7 +276,8 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('搜索对话'), findsNothing);
     expect(find.byTooltip('更多'), findsNothing);
-    expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+    expect(find.byType(Settings2Icon), findsOneWidget);
     final editor = find.byType(TextField);
     await tester.enterText(editor, '周末');
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);

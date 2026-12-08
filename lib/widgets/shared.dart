@@ -537,3 +537,65 @@ class ApplePillChip extends StatelessWidget {
 
 Route<T> appleRoute<T>(Widget page) =>
     CupertinoPageRoute<T>(builder: (_) => page);
+
+/// Two-slider settings icon matching desktop's Lucide `Settings2` icon.
+class Settings2Icon extends StatelessWidget {
+  const Settings2Icon({super.key, this.size, this.color});
+
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconTheme = IconTheme.of(context);
+    final resolvedSize = size ?? iconTheme.size ?? 20;
+    final baseColor =
+        color ?? iconTheme.color ?? Theme.of(context).colorScheme.onSurface;
+    final opacity = iconTheme.opacity ?? 1.0;
+    final effectiveColor = opacity < 1.0
+        ? baseColor.withValues(alpha: baseColor.a * opacity)
+        : baseColor;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: resolvedSize,
+        child: CustomPaint(painter: _Settings2Painter(color: effectiveColor)),
+      ),
+    );
+  }
+}
+
+class _Settings2Painter extends CustomPainter {
+  const _Settings2Painter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final unit = size.shortestSide / 24;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2 * unit
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    canvas.drawLine(
+      Offset(14 * unit, 17 * unit),
+      Offset(5 * unit, 17 * unit),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(19 * unit, 7 * unit),
+      Offset(10 * unit, 7 * unit),
+      paint,
+    );
+    canvas.drawCircle(Offset(17 * unit, 17 * unit), 3 * unit, paint);
+    canvas.drawCircle(Offset(7 * unit, 7 * unit), 3 * unit, paint);
+  }
+
+  @override
+  bool shouldRepaint(_Settings2Painter oldDelegate) =>
+      oldDelegate.color != color;
+}
