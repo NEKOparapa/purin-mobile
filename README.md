@@ -1,82 +1,111 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/NEKOparapa/purin-desktop/main/public/app-icon.png" width="96" alt="Purin Mobile Logo" />
+
 # Purin Mobile
 
-Flutter 移动端打开即进入持久会话，连接后会同步后端的对话历史。左上角的小日历显示今天的日期，有未读通知时会亮起圆点。点「日程」查看当日通知和安排，点「对话」或使用系统返回即可接着聊天。聊天和日程页右上角的齿轮可直接打开设置。iOS 用户可以在设置的「通用」中打开「记忆」。聊天首页可以直接输入，或点「聊聊今天」「想想晚饭」开始起草。
+**随身同行的个人 AI 执事，连接你的移动数字生活**
 
-## 连接和使用
+走出书房，对话依然自然延续——扫码一秒配对，桥接 iOS 与 Android 原生应用生态，陪伴你的日常出行与生活节拍。
 
-“连接与采集”顶部的“外观”默认跟随系统，也可以固定为浅色或深色。选择保存在本机，尚未连接服务和离线时都能更改。
+<p>
+  <a href="https://github.com/NEKOparapa/purin-mobile/releases/latest">
+    <img src="https://img.shields.io/github/v/release/NEKOparapa/purin-mobile?style=flat-square&label=Latest%20Release&color=EA580C" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-APK%20Direct-18181B?style=flat-square&logo=android" alt="Android" />
+  <img src="https://img.shields.io/badge/iOS-iPhone-18181B?style=flat-square&logo=apple" alt="iOS" />
+  <img src="https://img.shields.io/badge/Stack-Flutter%20%C2%B7%20Dart-18181B?style=flat-square&logo=flutter" alt="Flutter" />
+</p>
 
-1. 打开后端的 HTTPS 管理面板，在「设备」点击「添加设备」。
-2. 在手机端「设置 → 连接」点扫码图标，或粘贴完整配对链接。客户端会自动生成设备 ID，提交本机名称和平台，并把凭据写入 Android 安全存储或 iOS 钥匙串。
-3. 在对话底部输入消息，点回形针可添加图片或文件，每条最多 4 个，单个最大 32 MiB。点麦克风开始录音，再点一次转成文字。可以编辑草稿，也可以只选附件，然后点向上箭头发送。上一条仍在运行时可继续补充。网络中断后，未确认送达的消息可按原消息 ID 手动重试。
-4. 在“连接与采集”中按需开启以下开关。每个设备单独保存选择，首次均为关闭。离线记录会在应用回到前台并联网后按原事件 ID 和发生时间续传。关闭某一项会清除该项待发的记录。
+<p>
+  <a href="https://github.com/NEKOparapa/purin-mobile/releases/latest/download/Purin-android.apk"><b>⬇️ 下载 Android 最新安装包 (APK)</b></a> ·
+  <a href="https://github.com/NEKOparapa/purin-mobile/releases/latest">查看全部发行版</a>
+</p>
 
-- **记录前台应用活动**统一记录 Purin 的前后台和页面变化。在 Android 授予“使用情况访问权”后，同一开关也控制其他应用的前台使用时段。iOS 记录 Purin 自身的活动。
-  Android 通过常驻通知显示采集状态。Purin 在后台时约每 2 秒读取系统的应用切换事件，切走后将上一款应用的名称、起止时间和整数秒时长作为 `mobile.app_usage` 感知事件上传到 `POST /v1/perceptions`，可在「历史记录 → 感知层」查看。断网会保留待发时段并重试；服务被停止后，再次打开 Purin 会读取系统仍保留的近期事件并补传。时段从开启并授权后算起。
-- **定时采集位置**按 20 分钟周期采集系统定位，静止时也采样。断网后暂存本机，系统授权、省电和后台调度可能延迟投递。
-- **定时采集网络**随位置记录 Wi-Fi 连接状态和名称，默认关闭。后端通过 Photon 解析首个位置及距上一有效位置至少 300 米的新位置。
-- Android 的**采集前台应用截图**需要开启“记录前台应用活动”并确认系统屏幕共享。同一应用连续在前台满 10 分钟截一次，同一应用内换页面沿用计时。切换应用、锁屏或采样中断超过 45 秒后重新计时。离开应用时，截图随本次时段上传到感知层，离线可重试。客户端在收到入库回执后清理已上传的图片，关闭截图或切换设备会清理待传图片。
-  Android 最多缓存 32 张。队列满后保留已有截图，等上传腾出空间后继续采集。
+<p>
+  <a href="https://github.com/NEKOparapa/Purin">🧠 Purin 核心大脑</a> ·
+  <a href="https://github.com/NEKOparapa/purin-desktop">💻 Desktop 桌面端</a> ·
+  <b>📱 Mobile 移动端</b> ·
+  <a href="https://github.com/NEKOparapa/purin-esp32">📟 ESP32 墨水屏终端</a>
+</p>
 
-手机打开、回到前台及停留在前台期间都会从后端读取当前会话。对话中能看到其他设备发送的消息和主 Agent 对日程等后台通知的回复。后端清空后，下一次成功同步会清除对话中的历史消息。本机保留未确认送达的草稿供手动重试。
+</div>
 
-接口密钥和记忆整理计划可在后端管理面板的「模型密钥」和「模型记忆」中设置。
+---
 
-## 移动端连接器
+## ✨ 核心体验
 
-「设置 → 连接器」按本机系统显示应用。Android 注册八项安卓连接器，iPhone 注册 Apple Calendar、Apple Contacts、Apple Health、Apple Music、Photos、Apple Reminders 和 iPhone Location。开关按服务地址、设备和平台保存，默认关闭。手机在前台执行已启用并获系统授权的工具。
+**Purin Mobile** 是 [Purin](https://github.com/NEKOparapa/Purin) 的跨平台移动客户端。打开即进入持久会话，不仅能随时随地与你的 AI 执事交谈，还能将手机上的原生应用能力安全地接入同一套记忆与调度体系。
 
-iPhone 支持查询和新建日程、查询联系人、查找及本机预览照片、创建和完成待办、单次定位，以及 Apple Music 曲库搜索和播放控制（iOS 15 起）。照片查询按日期和媒体类型筛选，仅返回授权范围的元数据。健康功能按本地自然日汇总可读取的步数、睡眠及锻炼，分享前显示摘要、服务地址和确认按钮。仅应连接用于健康或健身分析的服务。
+<div align="center">
+  <img src="./assets/mascot/idle.webp" width="56" alt="待机" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="./assets/mascot/listening.webp" width="56" alt="倾听" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="./assets/mascot/thinking.webp" width="56" alt="思考" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="./assets/mascot/speaking.webp" width="56" alt="回应" />
+  <br />
+  <sub>待机 · 倾听 · 思考 · 回应 —— 时刻在线的掌上小猫执事</sub>
+</div>
 
-iOS 签名时为 Runner 的 App ID 启用 HealthKit，并在开发者账户的 App Services 中开启 MusicKit。健康、音乐、有限照片和有限联系人权限需在对应系统与账号下验证。首次授权由用户在 iPhone 上完成。
+<br />
 
-## 安卓连接器与移动端通知
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>💬 跨端无缝的随身会话</h3>
+      <p>出门在外也能无缝接续桌面端未聊完的话题。支持<b>一键录音转文字、相机/相册图片与多格式文档投递</b>；弱网环境下自动守护草稿，支持原消息无损重试。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🍎 iPhone 原生生态连接器</h3>
+      <p>在 iOS 上按需开启 <b>Apple 日历、提醒事项、通讯录、照片检索、Apple Music 播放控制、Apple Health 健康汇总</b>（步数/睡眠/锻炼确认分享）及单次定位。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🤖 Android 八大系统能力</h3>
+      <p>在 Android 上内置<b>闹钟与倒计时、系统日历、通讯录、授权目录文件浏览与读取、当前通知栏、短信检索、屏幕使用时间统计</b>与即时位置工具。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>📍 生活脉络感知与随身日程</h3>
+      <p>左上角一键切换至<b>「日程」</b>查看当日安排与跨端通知提醒；可选开启移动足迹定位与应用活动感知，断网本地暂存、联网自动续传，让执事懂得你的生活节奏。</p>
+    </td>
+  </tr>
+</table>
 
-在「设置 → 连接器」可以查看闹钟和计时器、使用时间、日历、通讯录、文件、位置、通知和短信。通过 HTTPS 或回环地址连接后，点卡片可以为当前设备连接单独启用或关闭。系统撤回权限后，可在卡片内重新授权。Agent 通过设备连接器调用，手机在前台领取请求，结果保存到发起调用的会话。
+### 更多贴心细节
 
-使用时间返回最近 1 至 7 个自然日的系统统计，位置返回一次定位和采样时间。日历支持按时间段读取和打开预填表单，闹钟与倒计时由系统时钟处理。文件访问限定在用户选中的目录，支持按名称筛选、本层浏览和分段读取 UTF-8 文本。通知只读当前通知栏，短信按关键词返回收发号码、时间和匹配片段。短信读取取决于系统和安装渠道允许的权限。
+- **安全可靠的凭据托管**：配对凭据自动存入 **iOS 钥匙串（Keychain）** 或 **Android 安全存储**，所有系统连接器默认关闭，由你逐项按需授权。
+- **开箱即用的话题启发**：首页内置轻巧的起草快捷入口（「聊聊今天」「想想晚饭」），不知道从何说起时也能轻松开场。
+- **明暗随心 & 应用内更新**：支持跟随系统、浅色与深色模式；Android 客户端支持应用内校验摘要并一键下载覆盖升级。
 
-Android 和 iOS 的「日程」按日历选中的本地日期显示「当日通知」和「当日安排」。通知列出计划时间、目标设备和投递状态，点「显示全部」可查看当天其余通知。点开已投递到本设备的通知可阅读正文、标记已读并保存附件。未授予系统提醒权限时，可在「当日通知」点「获取通知权限」。
+---
 
-应用在前台同步后端通知。Android 获得权限后还会通过系统调度器在有网络时检查新通知（周期约 15 分钟起，受省电策略影响）。iOS 会在应用打开或回到前台同步时提供本地提醒。点击系统提醒会进入日程并打开对应通知。
+## 🚀 扫码一秒配对
 
-## 开发运行
+1. **安装应用**：Android 设备直接下载安装 [Purin-android.apk](https://github.com/NEKOparapa/purin-mobile/releases/latest/download/Purin-android.apk)；iOS 设备通过 Xcode / TestFlight 安装。
+2. **生成二维码**：在 Purin 后端 Web 管理面板进入 **「设备 → 添加设备」**。
+3. **扫码即连**：打开手机端 **「设置 → 连接」**，点击扫码图标对准屏幕二维码，即刻同步历史对话与日程。
 
-使用 Flutter 3.44.6、Dart 3.12.2 和仓库中的 `pubspec.lock`。
+---
 
-```sh
+## 🛠️ 本地开发与构建
+
+环境要求：**Flutter 3.44+** / **Dart 3.12+**。
+
+```bash
+# 获取依赖并运行到已连接设备
 flutter pub get
-flutter devices
-flutter run -d <device-id>
-flutter build apk --debug
+flutter run
+
+# 构建 Android 安装包 / iOS 模拟器包
+flutter build apk
+flutter build ios --simulator
 ```
 
-Android 模拟器访问开发机服务可用 `http://10.0.2.2:<端口>`，也可用 `adb reverse tcp:<端口> tcp:<端口>` 后连接 `http://127.0.0.1:<端口>`。Android debug 构建允许局域网 HTTP，正式环境使用 HTTPS。调试 APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`。
+---
 
-iOS 工程使用相同的 Flutter 界面与协议、Keychain 和局域网用途说明。用 macOS、Xcode 和 iOS 模拟器运行 `flutter build ios --simulator`，真机需配置签名。Windows 环境只能验证 Android 设备流程。
-
-## 版本和更新
-
-打开「设置 → 应用设置 → 版本更新」可查看已安装的版本、构建号并手动检查更新。应用启动时也会检查更新，配对前即可使用。
-
-- Android 首次安装请下载 [Purin-android.apk](https://github.com/NEKOparapa/purin-mobile/releases/latest/download/Purin-android.apk)。发现新版后，点击「下载并安装」。应用会校验安装包大小和摘要，再交给 Android 确认安装。系统首次询问安装来源时，可授权 Purin 后返回继续安装。旧开发包使用调试签名，Android 无法直接用正式签名覆盖它；卸载开发包会清除本机数据。
-- iPhone 按实际安装包的 Bundle ID 和设备地区查询 App Store。该地区有更高版本时，点击「打开 App Store」更新；应用尚未上架时，设置页会显示对应状态。
-
-Android 和 iOS 共用 `pubspec.yaml` 的版本号。首个正式版为 `0.0.1+2`，其中 `2` 是 Android 的 versionCode，也是 iOS 的构建号。Android 按构建号判断能否升级。发布下个补丁版时运行：
-
-```sh
-python tool/release.py bump patch
-```
-
-该命令同时递增补丁版本和构建号，也支持 `minor` 和 `major`。提交版本改动后，推送与版本相符的 `vX.Y.Z` 标签。GitHub Actions 会检查通用 APK 的版本、架构和签名，发布 `Purin-android.apk` 和 `latest.yml`。Android 与桌面 Windows 使用各自发布页的 `latest.yml`，其中记录版本、安装包文件名、大小和 SHA-512。Android 清单还包含构建号和签名证书指纹。手动运行 Android release 工作流可生成供测试下载的调试包。
-
-正式 Android 构建从仓库 Actions Secrets 读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。后续版本须沿用同一签名密钥。iOS 的正式分发通过 App Store Connect 提交。
-
-## 静态检查
-
-服务地址必须填写根地址，不要附加 `/v1`；非根路径会在保存连接前被拒绝。后端的 Python 模块拆分不影响本端协议，本端不调用旧 `/v1/profile`。在相邻 Purin 后端仓库运行 `uv run python tools/check_clients.py`，会启动隔离的本机后端并通过 `tool/backend_smoke.dart` 验证实际网络客户端、共享对话历史、截图上传及提问回答，无需模拟器或模型密钥。
-
-```sh
-dart format --output=none --set-exit-if-changed lib
-flutter analyze
-```
+<div align="center">
+  <sub>Part of the <a href="https://github.com/NEKOparapa/Purin">Purin</a> Ecosystem · 把懂你的数字执事装进口袋，陪你走过日常街角。</sub>
+</div>
