@@ -1,6 +1,5 @@
 "NSMicrophoneUsageDescription" = "Record the voice input you start and turn it into an editable message draft.";
 "NSCameraUsageDescription" = "Scan the QR code in the admin panel to pair this device.";
-"NSScreenCaptureUsageDescription" = "With your permission, capture periodic screenshots while you use other apps and sync them to your connected Purin service.";
 "NSCalendarsUsageDescription" = "Use the calendar connector to find events or create meetings in this conversation.";
 "NSCalendarsFullAccessUsageDescription" = "Find events or create meetings through your enabled connection and return results to the connected service.";
 "NSRemindersUsageDescription" = "Use the connected service to view, create, and complete reminders you authorize.";

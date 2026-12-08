@@ -331,18 +331,11 @@ const englishMessages = <String, String>{
   '采集上传失败 · {0}': 'Activity upload failed · {0}',
   '重试上传': 'Retry upload',
   '采集前台应用截图': 'Capture foreground app screenshots',
-  '定时截屏': 'Periodic screenshots',
   '当前安装包不支持系统屏幕共享。': 'This build doesn\'t support system screen sharing.',
   '先开启「记录前台应用活动」并授予使用情况访问权。':
       'Enable foreground app recording and grant usage access first.',
-  '系统共享屏幕后，在使用其他应用时采集画面并上传。iOS 不提供可靠的应用名称。':
-      'Share the screen to capture and upload images while using other apps. iOS can\'t reliably identify the app name.',
   '屏幕共享期间，同一应用连续在前台满 10 分钟截一次，切走后随该次活动上传。':
       'During screen sharing, take a screenshot after an app stays in the foreground for 10 minutes. Upload it with the visit when you switch away.',
-  '截图间隔': 'Screenshot interval',
-  '1 分钟': '1 minute',
-  '5 分钟': '5 minutes',
-  '15 分钟': '15 minutes',
   '屏幕共享中': 'Sharing screen',
   '开始系统屏幕共享': 'Start system screen sharing',
   '待上传截图 {0} 张': 'Pending screenshots: {0}',

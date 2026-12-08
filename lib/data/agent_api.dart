@@ -390,38 +390,6 @@ class AgentApi {
     return text.trim();
   }
 
-  Future<Json> uploadScreenshot(
-    Connection connection,
-    Json record,
-    String platform,
-    Uint8List jpeg, {
-    Future<void>? cancel,
-  }) {
-    final at = DateTime.fromMillisecondsSinceEpoch(
-      record['at'] as int,
-      isUtc: true,
-    );
-    final context = {
-      'platform': platform,
-      for (final key in ['app', 'package', 'start', 'activity_id'])
-        if (record[key] != null) key: record[key],
-    };
-    return _send(
-      connection.url,
-      'image/slices',
-      connection: connection,
-      bytes: jpeg,
-      contentType: ContentType('image', 'jpeg'),
-      timeout: const Duration(seconds: 60),
-      cancel: cancel,
-      headers: {
-        'X-Event-ID': record['id'] as String,
-        'X-Occurred-At': at.toIso8601String(),
-        'X-Capture-Context': base64Url.encode(utf8.encode(jsonEncode(context))),
-      },
-    );
-  }
-
   Future<Json> _send(
     String url,
     String path, {

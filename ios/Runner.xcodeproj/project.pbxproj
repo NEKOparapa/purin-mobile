@@ -13,15 +13,8 @@
 		BC7A9601000000000000000C /* IslandActivityHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7A96010000000000000002 /* IslandActivityHost.swift */; };
 		BC7A9601000000000000000D /* PurinIsland.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7A96010000000000000003 /* PurinIsland.swift */; };
 		BC7A9601000000000000000E /* island-head@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = BC7A96010000000000000005 /* island-head@3x.png */; };
-		B19A53F10000000000000012 /* PurinBroadcast.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000008 /* PurinBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BC7A96010000000000000012 /* PurinIsland.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BC7A96010000000000000008 /* PurinIsland.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		B19A53F10000000000000011 /* ScreenshotSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000002 /* ScreenshotSampler.swift */; };
-		B19A53F10000000000000010 /* ScreenshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000001 /* ScreenshotStore.swift */; };
-		B19A53F1000000000000000F /* ScreenCaptureSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000005 /* ScreenCaptureSession.swift */; };
 		B19A53F1000000000000000E /* Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000004 /* Screenshots.swift */; };
-		B19A53F1000000000000000D /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000003 /* SampleHandler.swift */; };
-		B19A53F1000000000000000C /* ScreenshotSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000002 /* ScreenshotSampler.swift */; };
-		B19A53F1000000000000000B /* ScreenshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19A53F10000000000000001 /* ScreenshotStore.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
@@ -39,12 +32,11 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		B19A53F1000000000000001D /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 97C146E61CF9000F007C117D; proxyType = 1; remoteGlobalIDString = B19A53F10000000000000018; remoteInfo = PurinBroadcast; };
 		BC7A9601000000000000001D /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 97C146E61CF9000F007C117D; proxyType = 1; remoteGlobalIDString = BC7A96010000000000000018; remoteInfo = PurinIsland; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		B19A53F10000000000000017 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B19A53F10000000000000012 /* PurinBroadcast.appex in Embed App Extensions */, BC7A96010000000000000012 /* PurinIsland.appex in Embed App Extensions */, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		B19A53F10000000000000017 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (BC7A96010000000000000012 /* PurinIsland.appex in Embed App Extensions */, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -65,15 +57,8 @@
 		BC7A96010000000000000003 /* PurinIsland.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PurinIsland.swift"; sourceTree = "<group>"; };
 		BC7A96010000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		BC7A96010000000000000005 /* island-head@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "../../assets/mascot/island-head@3x.png"; sourceTree = "<group>"; };
-		B19A53F10000000000000008 /* PurinBroadcast.appex */ = {isa = PBXFileReference; lastKnownFileType = wrapper.app-extension; path = PurinBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC7A96010000000000000008 /* PurinIsland.appex */ = {isa = PBXFileReference; lastKnownFileType = wrapper.app-extension; path = PurinIsland.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		B19A53F10000000000000007 /* Broadcast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Broadcast.entitlements; sourceTree = "<group>"; };
-		B19A53F10000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		B19A53F10000000000000005 /* ScreenCaptureSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureSession.swift; sourceTree = "<group>"; };
 		B19A53F10000000000000004 /* Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screenshots.swift; sourceTree = "<group>"; };
-		B19A53F10000000000000003 /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
-		B19A53F10000000000000002 /* ScreenshotSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotSampler.swift; sourceTree = "<group>"; };
-		B19A53F10000000000000001 /* ScreenshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotStore.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
@@ -110,8 +95,7 @@
 
 /* Begin PBXGroup section */
 		BC7A96010000000000000015 /* Island */ = {isa = PBXGroup; children = (BC7A96010000000000000003, BC7A96010000000000000004, BC7A96010000000000000005, ); path = Island; sourceTree = "<group>"; };
-		B19A53F10000000000000015 /* Broadcast */ = {isa = PBXGroup; children = (B19A53F10000000000000003 /* SampleHandler.swift */, B19A53F10000000000000006 /* Info.plist */, B19A53F10000000000000007 /* Broadcast.entitlements */, ); path = Broadcast; sourceTree = "<group>"; };
-		B19A53F10000000000000014 /* Shared */ = {isa = PBXGroup; children = (B19A53F10000000000000001 /* ScreenshotStore.swift */, B19A53F10000000000000002 /* ScreenshotSampler.swift */, BC7A96010000000000000001 /* IslandAttributes.swift */, ); path = Shared; sourceTree = "<group>"; };
+		B19A53F10000000000000014 /* Shared */ = {isa = PBXGroup; children = (BC7A96010000000000000001 /* IslandAttributes.swift */, ); path = Shared; sourceTree = "<group>"; };
 		9740EEB11CF90186004384FC /* Flutter */ = {
 			isa = PBXGroup;
 			children = (
@@ -129,7 +113,6 @@
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
 				B19A53F10000000000000014 /* Shared */,
-				B19A53F10000000000000015 /* Broadcast */,
 				BC7A96010000000000000015 /* Island */,
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
@@ -140,7 +123,6 @@
 			isa = PBXGroup;
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
-				B19A53F10000000000000008 /* PurinBroadcast.appex */,
 				BC7A96010000000000000008 /* PurinIsland.appex */,
 			);
 			name = Products;
@@ -165,7 +147,6 @@
 				C6A47C200000000000000003 /* IOSMediaHealth.swift */,
 				B19A53F10000000000000004 /* Screenshots.swift */,
 				BC7A96010000000000000002 /* IslandActivityHost.swift */,
-				B19A53F10000000000000005 /* ScreenCaptureSession.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -175,17 +156,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		B19A53F10000000000000018 /* PurinBroadcast */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = B19A53F10000000000000019 /* Build configuration list for PurinBroadcast */;
-			buildPhases = (B19A53F10000000000000016 /* Sources */, );
-			buildRules = ();
-			dependencies = ();
-			name = PurinBroadcast;
-			productName = PurinBroadcast;
-			productReference = B19A53F10000000000000008 /* PurinBroadcast.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 		BC7A96010000000000000018 /* PurinIsland */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = BC7A96010000000000000019 /* Build configuration list for PurinIsland */;
@@ -212,7 +182,6 @@
 			buildRules = (
 			);
 			dependencies = (
-				B19A53F1000000000000001E /* PBXTargetDependency */,
 				BC7A9601000000000000001E /* PBXTargetDependency */,
 			);
 			name = Runner;
@@ -257,7 +226,6 @@
 			projectRoot = "";
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
-				B19A53F10000000000000018 /* PurinBroadcast */,
 				BC7A96010000000000000018 /* PurinIsland */,
 			);
 		};
@@ -315,7 +283,6 @@
 
 /* Begin PBXSourcesBuildPhase section */
 		BC7A96010000000000000016 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (BC7A9601000000000000000B, BC7A9601000000000000000D, ); runOnlyForDeploymentPostprocessing = 0; };
-		B19A53F10000000000000016 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B19A53F1000000000000000B /* ScreenshotStore.swift in Sources */, B19A53F1000000000000000C /* ScreenshotSampler.swift in Sources */, B19A53F1000000000000000D /* SampleHandler.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		97C146EA1CF9000F007C117D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -330,9 +297,6 @@
 				B19A53F1000000000000000E /* Screenshots.swift in Sources */,
 				BC7A9601000000000000000A /* IslandAttributes.swift in Sources */,
 				BC7A9601000000000000000C /* IslandActivityHost.swift in Sources */,
-				B19A53F1000000000000000F /* ScreenCaptureSession.swift in Sources */,
-				B19A53F10000000000000010 /* ScreenshotStore.swift in Sources */,
-				B19A53F10000000000000011 /* ScreenshotSampler.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);
@@ -341,7 +305,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		B19A53F1000000000000001E /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = B19A53F10000000000000018 /* PurinBroadcast */; targetProxy = B19A53F1000000000000001D /* PBXContainerItemProxy */; };
 		BC7A9601000000000000001E /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = BC7A96010000000000000018 /* PurinIsland */; targetProxy = BC7A9601000000000000001D /* PBXContainerItemProxy */; };
 /* End PBXTargetDependency section */
 
@@ -366,23 +329,6 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
-		B19A53F1000000000000001C /* Profile */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7AFA3C8E1D35360C0083082E;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Broadcast/Broadcast.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				INFOPLIST_FILE = Broadcast/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-				PRODUCT_BUNDLE_IDENTIFIER = dev.purin.purinMobile.Broadcast;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Profile;
-		};
 		BC7A9601000000000000001C /* Profile */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E;
@@ -400,23 +346,6 @@
 			};
 			name = Profile;
 		};
-		B19A53F1000000000000001B /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7AFA3C8E1D35360C0083082E;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Broadcast/Broadcast.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				INFOPLIST_FILE = Broadcast/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-				PRODUCT_BUNDLE_IDENTIFIER = dev.purin.purinMobile.Broadcast;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
 		BC7A9601000000000000001B /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E;
@@ -433,23 +362,6 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
-		};
-		B19A53F1000000000000001A /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 9740EEB21CF90195004384FC;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Broadcast/Broadcast.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				INFOPLIST_FILE = Broadcast/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-				PRODUCT_BUNDLE_IDENTIFIER = dev.purin.purinMobile.Broadcast;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
 		};
 		BC7A9601000000000000001A /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -701,7 +613,6 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		B19A53F10000000000000019 /* Build configuration list for PurinBroadcast */ = {isa = XCConfigurationList; buildConfigurations = (B19A53F1000000000000001A /* Debug */, B19A53F1000000000000001B /* Release */, B19A53F1000000000000001C /* Profile */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		BC7A96010000000000000019 /* Build configuration list for PurinIsland */ = {isa = XCConfigurationList; buildConfigurations = (BC7A9601000000000000001A /* Debug */, BC7A9601000000000000001B /* Release */, BC7A9601000000000000001C /* Profile */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		97C146E91CF9000F007C117D /* Build configuration list for PBXProject "Runner" */ = {
 			isa = XCConfigurationList;

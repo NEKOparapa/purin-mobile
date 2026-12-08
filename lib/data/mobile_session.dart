@@ -91,14 +91,9 @@ class MobileSession extends ChangeNotifier {
       secureToolConnection(connection!);
   String? get connectorError => _tools.error;
   bool screenshotsEnabled = false;
-  int screenshotInterval = 300, pendingScreenshots = 0;
+  int pendingScreenshots = 0;
   String screenshotAccess = 'unsupported';
   String? screenshotError;
-  bool _uploadingScreenshot = false;
-  Completer<void>? _cancelUpload;
-  int _captureRevision = 0;
-  int _retrySeconds = 0;
-  DateTime? _retryAfter;
   final language = ValueNotifier(AppLanguage.chinese);
 
   Future<void> restoreLanguage() async {
@@ -222,14 +217,7 @@ class MobileSession extends ChangeNotifier {
         await _flushCollection();
       }),
     );
-    screenshots.onChange(
-      () => unawaited(
-        _run(() async {
-          await _configureScreenshots();
-          unawaited(_uploadScreenshots());
-        }),
-      ),
-    );
+    screenshots.onChange(() => unawaited(_run(_configureScreenshots)));
     await _run(() async {
       try {
         installation = await store.installationId();
@@ -263,7 +251,6 @@ class MobileSession extends ChangeNotifier {
   }
 
   Future<void> _load(Connection value) async {
-    _cancelScreenshotUpload();
     final saved = await store.history(value.scope);
     final outbox = List<Json>.from(
       saved['pending'] ?? [],
@@ -291,11 +278,8 @@ class MobileSession extends ChangeNotifier {
     collecting = saved['foregroundActivityEnabled'] == true;
     locationEnabled = saved['locationEnabled'] == true;
     networkEnabled = saved['networkEnabled'] == true;
-    screenshotsEnabled = saved['screenshotsEnabled'] == true;
-    final interval = saved['screenshotInterval'];
-    screenshotInterval = MobileScreenshots.intervals.contains(interval)
-        ? interval as int
-        : 300;
+    screenshotsEnabled =
+        screenshots.supported && saved['screenshotsEnabled'] == true;
     screenshotError = null;
     lastUsageLabel = saved['lastUsageLabel'];
     lastLocationLabel = saved['locationFixLabel'];
@@ -338,7 +322,6 @@ class MobileSession extends ChangeNotifier {
     'locationEnabled': locationEnabled,
     'networkEnabled': networkEnabled,
     'screenshotsEnabled': screenshotsEnabled,
-    'screenshotInterval': screenshotInterval,
     'lastUsageLabel': lastUsageLabel,
     'locationFixLabel': lastLocationLabel,
     'nativeReceipts': _unacknowledged.toList(),
@@ -512,7 +495,6 @@ class MobileSession extends ChangeNotifier {
         await _refreshSignals();
         await _readSignals();
         await _configureScreenshots();
-        unawaited(_uploadScreenshots());
         try {
           await _refreshChat(conn);
           await _refreshQuestions(conn);
@@ -690,9 +672,8 @@ class MobileSession extends ChangeNotifier {
           (e) => e['body']?['state_key'] == 'mobile.app_activity',
         );
       }
-      if (!enabled && screenshots.platform == 'android' && screenshotsEnabled) {
+      if (!enabled && screenshots.supported && screenshotsEnabled) {
         screenshotsEnabled = false;
-        _cancelScreenshotUpload();
       }
     }
     if (!enabled) pending.removeWhere((e) => e['source'] == source);
@@ -709,21 +690,17 @@ class MobileSession extends ChangeNotifier {
     await _flushCollection();
   });
 
-  void _cancelScreenshotUpload() {
-    _captureRevision++;
-    _cancelUpload?.complete();
-    _cancelUpload = null;
-    _retryAfter = null;
-    _retrySeconds = 0;
-  }
-
   Future<void> _configureScreenshots() async {
+    if (!screenshots.supported) {
+      screenshotAccess = 'unsupported';
+      pendingScreenshots = 0;
+      return;
+    }
     try {
-      final requiresUsage = screenshots.platform == 'android' && !usageEnabled;
+      final requiresUsage = !usageEnabled;
       final result = await screenshots.configure(
         connection?.scope ?? '',
         screenshotsEnabled && !requiresUsage,
-        screenshotInterval,
       );
       screenshotAccess = requiresUsage
           ? 'usageRequired'
@@ -731,14 +708,15 @@ class MobileSession extends ChangeNotifier {
       pendingScreenshots = result['pending'] as int? ?? 0;
     } catch (e) {
       screenshotAccess = 'unavailable';
+      pendingScreenshots = 0;
       screenshotError = language.value.text('无法连接系统截屏服务：{0}', [e]);
     }
   }
 
   Future<void> setScreenshots(bool enabled) async {
+    if (!screenshots.supported) return;
     if (!enabled) {
       screenshotsEnabled = false;
-      _cancelScreenshotUpload();
       // Stop the native producer without waiting for an unrelated inbox request.
       unawaited(_configureScreenshots());
     }
@@ -754,17 +732,10 @@ class MobileSession extends ChangeNotifier {
     });
   }
 
-  Future<void> setScreenshotInterval(int seconds) => _run(() async {
-    if (connection == null || !MobileScreenshots.intervals.contains(seconds)) {
+  Future<void> startScreenshotCapture() => _run(() async {
+    if (connection == null || !screenshots.supported || !screenshotsEnabled) {
       return;
     }
-    screenshotInterval = seconds;
-    await _save();
-    await _configureScreenshots();
-  });
-
-  Future<void> startScreenshotCapture() => _run(() async {
-    if (connection == null || !screenshotsEnabled) return;
     await _requestScreenshotSession();
   });
 
@@ -775,68 +746,6 @@ class MobileSession extends ChangeNotifier {
       await _configureScreenshots();
     } catch (e) {
       screenshotError = language.value.text('未能开始共享屏幕：{0}', [e]);
-    }
-  }
-
-  // Upload pixels outside the chat/outbox writer so a slow network cannot
-  // block switching off capture. Native keeps ownership until the HTTP receipt.
-  Future<void> _uploadScreenshots() async {
-    final conn = connection;
-    if (conn == null ||
-        !screenshotsEnabled ||
-        pendingScreenshots == 0 ||
-        _uploadingScreenshot ||
-        _disposed ||
-        !['active', 'ready', 'denied'].contains(screenshotAccess) ||
-        (_retryAfter?.isAfter(DateTime.now()) ?? false)) {
-      return;
-    }
-    _uploadingScreenshot = true;
-    final revision = _captureRevision;
-    bool valid() =>
-        !_disposed &&
-        revision == _captureRevision &&
-        connection == conn &&
-        screenshotsEnabled;
-    try {
-      final rows = await screenshots.read(conn.scope);
-      for (final row in rows.take(4)) {
-        if (!valid()) return;
-        final id = row['id'] as String;
-        final jpeg = await screenshots.bytes(conn.scope, id);
-        if (!valid()) return;
-        if (jpeg == null) continue;
-        final cancel = Completer<void>();
-        _cancelUpload = cancel;
-        final result = await api.uploadScreenshot(
-          conn,
-          row,
-          screenshots.platform,
-          jpeg,
-          cancel: cancel.future,
-        );
-        if (!valid()) return;
-        if (result['event_id'] is! String) {
-          throw FormatException(language.value.text('截图回执缺少事件 ID'));
-        }
-        await screenshots.ack(conn.scope, id);
-        if (!valid()) return;
-        if (pendingScreenshots > 0) pendingScreenshots--;
-        screenshotError = null;
-        _retrySeconds = 0;
-      }
-    } catch (e) {
-      if (valid()) {
-        screenshotError = language.value.text('截图待重试：{0}', [e]);
-        _retrySeconds = _retrySeconds == 0
-            ? 5
-            : (_retrySeconds * 2).clamp(5, 120);
-        _retryAfter = DateTime.now().add(Duration(seconds: _retrySeconds));
-      }
-    } finally {
-      _cancelUpload = null;
-      _uploadingScreenshot = false;
-      _notify();
     }
   }
 
@@ -1004,7 +913,6 @@ class MobileSession extends ChangeNotifier {
     _disposed = true;
     signals.onLocationReady(null);
     screenshots.onChange(null);
-    _cancelScreenshotUpload();
     _timer?.cancel();
     language.dispose();
     themeMode.dispose();

@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
 /** The event and its checkpoint commit together, before Flutter receives either. */
-internal class SignalStore(context: Context) : SQLiteOpenHelper(context, "mobile-signals.db", null, 2) {
+internal class SignalStore(context: Context) : SQLiteOpenHelper(context, "mobile-signals.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE config (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
         db.execSQL("CREATE TABLE records (id TEXT PRIMARY KEY, source TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL)")
@@ -19,7 +19,10 @@ internal class SignalStore(context: Context) : SQLiteOpenHelper(context, "mobile
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Unsupported signal database version $oldVersion, expected $newVersion")
+        check(oldVersion == 2 && newVersion == 3) {
+            "Unsupported signal database version $oldVersion, expected $newVersion"
+        }
+        db.delete("screenshots", "id NOT GLOB 'visit:*'", null)
     }
 
     fun <T> transaction(body: () -> T): T {

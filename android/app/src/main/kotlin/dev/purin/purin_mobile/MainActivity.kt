@@ -109,8 +109,6 @@ class MainActivity : FlutterActivity() {
                 val value: Any? = when (call.method) {
                     "configure" -> shots.configure(scope, call.argument<Boolean>("enabled") == true)
                     "visitFrame" -> shots.visitFrame(scope, call.argument<String>("id").orEmpty())
-                    "read" -> shots.read(scope)
-                    "bytes" -> shots.bytes(scope, call.argument<String>("id").orEmpty())
                     "ack" -> { shots.ack(scope, call.argument<List<String>>("ids").orEmpty()); null }
                     else -> { runOnUiThread { result.notImplemented() }; return@execute }
                 }

@@ -1613,7 +1613,6 @@ class _CollectionSettingsScreenState extends State<_CollectionSettingsScreen> {
   Widget build(BuildContext context) {
     final session = widget.session;
     final colors = Theme.of(context).colorScheme;
-    final atmo = AppAtmosphere.of(context);
 
     return AtmosphereScaffold(
       title: context.tr('信息采集'),
@@ -1722,19 +1721,13 @@ class _CollectionSettingsScreenState extends State<_CollectionSettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               SettingsSwitchTile(
-                                title: session.screenshots.platform == 'android'
-                                    ? context.tr('采集前台应用截图')
-                                    : context.tr('定时截屏'),
+                                title: context.tr('采集前台应用截图'),
                                 subtitle:
                                     session.screenshotAccess == 'unsupported'
                                     ? context.tr('当前安装包不支持系统屏幕共享。')
                                     : session.screenshotAccess ==
                                           'usageRequired'
                                     ? context.tr('先开启「记录前台应用活动」并授予使用情况访问权。')
-                                    : session.screenshots.platform == 'ios'
-                                    ? context.tr(
-                                        '系统共享屏幕后，在使用其他应用时采集画面并上传。iOS 不提供可靠的应用名称。',
-                                      )
                                     : context.tr(
                                         '屏幕共享期间，同一应用连续在前台满 10 分钟截一次，切走后随该次活动上传。',
                                       ),
@@ -1764,29 +1757,6 @@ class _CollectionSettingsScreenState extends State<_CollectionSettingsScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      if (session.screenshots.platform !=
-                                          'android') ...[
-                                        Text(
-                                          context.tr('截图间隔'),
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                            color: atmo.sectionHeader,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        AppleSegmentedControl<int>(
-                                          items: [
-                                            (60, context.tr('1 分钟')),
-                                            (300, context.tr('5 分钟')),
-                                            (900, context.tr('15 分钟')),
-                                          ],
-                                          selected: session.screenshotInterval,
-                                          onChanged:
-                                              session.setScreenshotInterval,
-                                        ),
-                                        const SizedBox(height: 10),
-                                      ],
                                       Row(
                                         children: [
                                           if (session.screenshotAccess ==

@@ -1,6 +1,5 @@
 "NSMicrophoneUsageDescription" = "用于录制你主动输入的语音并转成可编辑的消息草稿。";
 "NSCameraUsageDescription" = "扫描管理页面上的二维码以配对此设备。";
-"NSScreenCaptureUsageDescription" = "经你允许，在使用其他应用时定时截屏并同步到已连接的 Purin 服务。";
 "NSCalendarsUsageDescription" = "启用日历连接器后，可在当前会话中查询日程或创建会议。";
 "NSCalendarsFullAccessUsageDescription" = "在你启用的连接中查询日程或创建会议，结果返回给当前服务。";
 "NSRemindersUsageDescription" = "通过当前服务查看、创建和完成你授权的待办。";

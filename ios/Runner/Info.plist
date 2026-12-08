@@ -13,10 +13,8 @@
 	<string>用于录制你主动输入的语音并转成可编辑的消息草稿。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>扫描管理页面上的二维码以配对此设备。</string>
-	<key>NSScreenCaptureUsageDescription</key>
-	<string>经你允许，在使用其他应用时定时截屏并同步到已连接的 Purin 服务。</string>
 	<key>UIBackgroundModes</key>
-	<array><string>screen-capture</string><string>location</string></array>
+	<array><string>location</string></array>
 	<key>NSCalendarsUsageDescription</key>
 	<string>启用日历连接器后，可在当前会话中查询日程或创建会议。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

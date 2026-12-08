@@ -109,24 +109,6 @@ internal class ScreenshotStore(
         changed()
     }
 
-    fun read(scope: String): List<Map<String, Any>> {
-        if (!allowed(scope)) return emptyList()
-        return store.readableDatabase.rawQuery(
-            "SELECT id,at,app,package,start,activity_id FROM screenshots WHERE id NOT LIKE 'visit:%' ORDER BY at,rowid LIMIT 8", null
-        ).use { c -> buildList {
-            while (c.moveToNext()) add(mapOf("id" to c.getString(0), "at" to c.getLong(1),
-                "app" to c.getString(2), "package" to c.getString(3), "start" to c.getLong(4),
-                "activity_id" to c.getString(5)))
-        } }
-    }
-
-    fun bytes(scope: String, id: String): ByteArray? {
-        if (!allowed(scope)) return null
-        return store.readableDatabase.rawQuery("SELECT jpeg FROM screenshots WHERE id=?", arrayOf(id)).use {
-            if (it.moveToFirst()) it.getBlob(0) else null
-        }
-    }
-
     fun visitFrame(scope: String, id: String): Map<String, Any>? {
         if (!allowed(scope)) return null
         return store.readableDatabase.rawQuery(

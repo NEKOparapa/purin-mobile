@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:purin_mobile/data/agent_api.dart';
 import 'package:purin_mobile/data/chat_history.dart';
 import 'package:purin_mobile/data/question.dart';
+import 'package:purin_mobile/data/signal_perceptions.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -60,38 +61,31 @@ Future<void> main() async {
     'Shared conversation was lost',
   );
 
-  final stamp = DateTime.now().toUtc().toIso8601String();
-  await api.request(
+  final endMs = DateTime.now().millisecondsSinceEpoch;
+  final ended = DateTime.fromMillisecondsSinceEpoch(endMs, isUtc: true);
+  final location = LocationFix.fromRecord({
+    'lat': 31.2304,
+    'lon': 121.4737,
+    'accuracy': 12.0,
+  })!;
+  final fix = await api.request(
     connection,
     'perceptions',
-    body: {
-      'event_id': 'mobile-perception',
-      'occurred_at': stamp,
-      'state_key': 'mobile.location',
-      'value': '到达公司',
-    },
+    body: location.perception('mobile-perception', ended),
   );
-  await api.request(
-    connection,
-    'slices',
-    body: {
-      'event_id': 'mobile-usage',
-      'occurred_at': stamp,
-      'text': '阅读文档 10 分钟',
-    },
-  );
-  final screenshot = await api.uploadScreenshot(
-    connection,
-    {
-      'id': '11111111-1111-4111-8111-111111111111',
-      'at': DateTime.now().millisecondsSinceEpoch,
-      'app': 'Contract Test',
-      'package': 'dev.purin.test',
-    },
-    'android',
-    base64Decode(Platform.environment['PURIN_TEST_JPEG']!),
-  );
-  check(screenshot['event_id'] is String, 'Screenshot upload failed');
+  check(fix['event_id'] is String, 'Location upload failed');
+  final usage = AppUsage.fromRecord({
+    'id': 'mobile-visit-screenshot',
+    'label': 'Contract Test',
+    'package': 'dev.purin.test',
+    'start': endMs - const Duration(minutes: 10).inMilliseconds,
+    'end': endMs,
+  })!;
+  final visit = await api.uploadAppVisit(connection, usage.perception, {
+    'at': endMs,
+    'jpeg': base64Decode(Platform.environment['PURIN_TEST_JPEG']!),
+  });
+  check(visit['event_id'] is String, 'App visit screenshot upload failed');
 
   final page = await api.request(connection, 'notifications?limit=20');
   final notice = (page['items'] as List).cast<Json>().firstWhere(
@@ -134,6 +128,6 @@ Future<void> main() async {
     );
   }
   stdout.writeln(
-    'Mobile: chat, shared history, perception, slices, JPEG, notifications, questions OK',
+    'Mobile: chat, shared history, perception, visit JPEG, notifications, questions OK',
   );
 }
