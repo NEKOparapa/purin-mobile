@@ -7,7 +7,7 @@ import 'package:purin_mobile/data/mobile_session.dart';
 import 'package:purin_mobile/data/mobile_store.dart';
 import 'package:purin_mobile/screens/chat_screen.dart';
 import 'package:purin_mobile/screens/connection_screen.dart';
-import 'package:purin_mobile/screens/schedule_screen.dart';
+import 'package:purin_mobile/screens/for_you_screen.dart';
 import 'package:purin_mobile/widgets/app_theme.dart';
 import 'package:purin_mobile/widgets/chat_bubble.dart';
 import 'package:purin_mobile/widgets/mascot_island.dart';
@@ -139,7 +139,7 @@ void main() {
       );
       void expectOriginalFrame() {
         expect(find.text('Purin'), findsOneWidget);
-        expect(find.byType(ScheduleScreen), findsNothing);
+        expect(find.byType(ForYouScreen), findsNothing);
         expect(head, findsNothing);
         expect(find.byIcon(Icons.bedtime_outlined), findsNothing);
       }
@@ -270,7 +270,7 @@ void main() {
       variant: TargetPlatformVariant.only(platform),
     );
   }
-  testWidgets('聊天与日程右上角一键打开设置，返回后保留草稿和原页面', (tester) async {
+  testWidgets('聊天右上角打开设置，为你右上角切换归档，返回后保留草稿', (tester) async {
     final session = await _openChat(tester, animate: true);
     session.add('assistant', '散步吗？');
     await tester.pump();
@@ -292,29 +292,31 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(tester.widget<TextField>(editor).controller!.text, '周末');
-    await tester.tap(find.text('日程'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-    await tester.tap(find.byTooltip('设置').last);
-    await tester.pump();
-    tester.view.physicalSize = const Size(680, 360);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(tester.takeException(), isNull);
-    expect(find.byType(ConnectionScreen), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    final calendar = find.byType(ScheduleScreen);
-    expect(calendar, findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('当日通知'),
-      140,
-      scrollable: find
-          .descendant(of: calendar, matching: find.byType(Scrollable))
-          .first,
+    await tester.tap(find.text('为你'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForYouScreen), findsOneWidget);
+    expect(find.byType(Settings2Icon), findsNothing);
+    expect(find.byTooltip('设置'), findsNothing);
+    expect(find.text('归档'), findsNothing);
+    expect(find.byIcon(Icons.archive_outlined), findsOneWidget);
+    expect(find.byTooltip('归档'), findsOneWidget);
+    expect(
+      tester.getCenter(find.byTooltip('归档')).dy,
+      closeTo(tester.getCenter(find.text('对话')).dy, 1),
     );
-    expect(find.text('当日通知'), findsOneWidget);
+    await tester.tap(find.byTooltip('归档'));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(680, 360);
+    await tester.pumpAndSettle();
+    expect(find.text('返回'), findsOneWidget);
+    expect(find.byType(Settings2Icon), findsNothing);
+    await tester.tap(find.text('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('归档'), findsOneWidget);
+    await tester.tap(find.text('对话'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Settings2Icon), findsOneWidget);
+    expect(tester.widget<TextField>(editor).controller!.text, '周末');
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
@@ -449,9 +451,9 @@ void main() {
     expect(find.text('通知'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('日程'));
+    await tester.tap(find.text('为你'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('展开月历'), findsOneWidget);
+    expect(find.byTooltip('归档'), findsOneWidget);
     expect(find.text('打开连接设置'), findsOneWidget);
     await tester.tap(find.text('对话'));
     await tester.pumpAndSettle();
@@ -459,7 +461,7 @@ void main() {
       tester.widget<TextField>(field).controller,
       same(original.controller),
     );
-    await tester.tap(find.text('日程'));
+    await tester.tap(find.text('为你'));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

@@ -97,9 +97,10 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         '我想跟你聊聊今天发生的事。',
       );
-      await tester.tap(find.text('Schedule'));
+      await tester.tap(find.text('For you'));
       await tester.pumpAndSettle();
-      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Archive'), findsNothing);
+      expect(find.byTooltip('Archive'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       session.dispose();

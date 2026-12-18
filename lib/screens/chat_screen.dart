@@ -17,8 +17,8 @@ import '../widgets/mascot_island.dart';
 import '../widgets/question_cards.dart';
 import '../widgets/shared.dart';
 import 'connection_screen.dart';
-import '../widgets/schedule_notice.dart';
-import 'schedule_screen.dart';
+import '../widgets/notice_card.dart';
+import 'for_you_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.session});
@@ -28,11 +28,10 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  PageRoute<void>? _scheduleRoute;
+  PageRoute<void>? _forYouRoute;
   ({String id, Connection? connection})? _systemFold;
-  final _openedNotice = ValueNotifier<({String scope, DeviceNotice notice})?>(
-    null,
-  );
+  final _cardKey = GlobalKey();
+  String? _targetId;
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
@@ -58,40 +57,60 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _openNotice(String scope, String id) async {
     final inbox = widget.session.inbox;
     if (!mounted || scope != inbox.connection?.scope) return;
-    final nav = Navigator.of(context);
-    final existing = _scheduleRoute;
-    nav.popUntil((route) => route == existing || route.isFirst);
-    _openSchedule();
-    final route = _scheduleRoute!;
+    _returnToChat();
     final request = ++_openRequest;
+    bool current() =>
+        mounted && request == _openRequest && scope == inbox.connection?.scope;
     final notice = await inbox.findNotice(id);
+    if (!current() || notice == null) return;
+    setState(() => _targetId = id);
+    // A lazy list may not have built an older card yet. Walk back from the
+    // newest messages until it is laid out, then center that exact card.
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted ||
-        notice == null ||
-        request != _openRequest ||
-        route != _scheduleRoute ||
-        !route.isCurrent ||
-        scope != inbox.connection?.scope) {
-      return;
+    if (!current() || !_scroll.hasClients) return;
+    if (_cardKey.currentContext == null) {
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
     }
-    _openedNotice.value = (scope: scope, notice: notice);
-    final pageContext = route.subtreeContext;
-    if (pageContext != null && pageContext.mounted) {
-      await showScheduleNotice(pageContext, inbox, notice);
+    while (current() && _scroll.hasClients && _cardKey.currentContext == null) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!current() ||
+          !_scroll.hasClients ||
+          _cardKey.currentContext != null) {
+        break;
+      }
+      if (_scroll.offset <= 0 || _scroll.position.viewportDimension <= 0) break;
+      _scroll.jumpTo(
+        (_scroll.offset - _scroll.position.viewportDimension * .8).clamp(
+          0.0,
+          _scroll.position.maxScrollExtent,
+        ),
+      );
+    }
+    if (!current()) return;
+    final target = _cardKey.currentContext;
+    if (target != null && target.mounted) {
+      await Scrollable.ensureVisible(target, alignment: .5);
+      if (current()) {
+        try {
+          await inbox.markRead(notice);
+        } catch (_) {
+          /* Keep the card available offline. */
+        }
+      }
     }
   }
 
   void _updateFocus() => setState(() {});
 
   void _foldAssistant() {
-    if (_systemFold != null || _scheduleRoute != null) return;
+    if (_systemFold != null || _forYouRoute != null) return;
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     if (defaultTargetPlatform == TargetPlatform.android) {
       setState(
         () => _systemFold = (id: id, connection: widget.session.connection),
       );
     } else {
-      _openSchedule(islandId: id);
+      _openForYou(islandId: id);
     }
   }
 
@@ -101,7 +120,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (result == 'cancelled' || ModalRoute.isCurrentOf(context) != true) {
       return;
     }
-    _openSchedule(islandId: id);
+    _openForYou(islandId: id);
     final message = switch (result) {
       'disabled' => context.tr('通知权限或助手胶囊通知已关闭，当前在应用内显示'),
       'notPromoted' => context.tr('系统未显示实时胶囊，当前在应用内显示'),
@@ -115,13 +134,13 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _openSchedule({String? islandId}) {
+  void _openForYou({String? islandId}) {
     if (_systemFold != null) setState(() => _systemFold = null);
-    if (_scheduleRoute?.isCurrent ?? false) return;
+    if (_forYouRoute?.isCurrent ?? false) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    _openedNotice.value = null;
+    _openRequest++;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    Widget page(BuildContext context) => _schedulePage(context, islandId);
+    Widget page(BuildContext context) => _forYouPage(context, islandId);
     final PageRoute<void> route =
         Theme.of(context).platform == TargetPlatform.iOS
         ? CupertinoPageRoute<void>(builder: page)
@@ -144,25 +163,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: FadeTransition(opacity: animation, child: child),
                 ),
           );
-    _scheduleRoute = route;
-    widget.session.page('日程');
+    _forYouRoute = route;
+    widget.session.page('为你');
     Navigator.of(context).push(route).then((_) {
-      if (!mounted || _scheduleRoute != route) return;
-      _scheduleRoute = null;
-      _openRequest++;
+      if (!mounted || _forYouRoute != route) return;
+      _forYouRoute = null;
       widget.session.page('Agent 对话');
     });
   }
 
-  Widget _schedulePage(BuildContext context, String? islandId) {
+  Widget _forYouPage(BuildContext context, String? islandId) {
     final session = widget.session;
     final safeTop = MediaQuery.paddingOf(context).top;
-    final toolbarHeight =
-        kToolbarHeight +
-        (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(
-          0,
-          double.infinity,
-        );
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
@@ -170,51 +182,18 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: ListenableBuilder(
-                  listenable: session,
-                  builder: (context, _) => ValueListenableBuilder(
-                    valueListenable: _openedNotice,
-                    builder: (context, notice, _) => ScheduleScreen(
-                      key: ObjectKey(session.connection),
-                      api: session.api,
-                      connection: session.connection,
-                      inbox: session.inbox,
-                      onSettings: _settings,
-                      topInset:
-                          safeTop + toolbarHeight + FadingPageHeader.feather,
-                      openedNotice: notice?.scope == session.connection?.scope
-                          ? notice?.notice
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: FadingPageHeader(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(8, safeTop, 8, 0),
-                  child: SizedBox(
-                    height: toolbarHeight,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.chevron_left_rounded),
-                          label: Text(context.tr('对话')),
-                        ),
-                        _settingsButton(),
-                      ],
-                    ),
-                  ),
-                ),
+            ListenableBuilder(
+              listenable: session,
+              builder: (context, _) => ForYouScreen(
+                key: ObjectKey(session.connection),
+                feed: session.forYou,
+                connected: session.connection != null,
+                onSettings: _settings,
+                bring: (text) {
+                  final old = _input.text;
+                  Navigator.of(context).pop();
+                  _fillPrompt(old.isEmpty ? text : '$old\n\n$text');
+                },
               ),
             ),
             if (islandId != null)
@@ -238,7 +217,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _settings() async {
     if (ModalRoute.isCurrentOf(context) != true &&
-        _scheduleRoute?.isCurrent != true) {
+        _forYouRoute?.isCurrent != true) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
@@ -246,8 +225,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final page = ConnectionScreen(session: widget.session);
     await Navigator.of(context).push(appleRoute<void>(page));
     if (!mounted) return;
-    if (_scheduleRoute?.isCurrent ?? false) {
-      widget.session.page('日程');
+    if (_forYouRoute?.isCurrent ?? false) {
+      widget.session.page('为你');
     } else if (ModalRoute.isCurrentOf(context) ?? false) {
       widget.session.page('Agent 对话');
     }
@@ -276,7 +255,6 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     IslandActivity.listenForOpen(null);
     widget.session.inbox.onOpen = null;
-    _openedNotice.dispose();
     _input.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -300,14 +278,17 @@ class _ChatScreenState extends State<ChatScreen> {
     final chatVisible = ModalRoute.isCurrentOf(context) ?? true;
     return AtmosphereBackground(
       child: ListenableBuilder(
-        listenable: session,
+        listenable: Listenable.merge([session, session.inbox]),
         builder: (context, _) {
           final messages = session.messages;
           final last = messages.lastOrNull;
           final thinking =
               last?['role'] == 'user' &&
               const {'sending', 'queued', 'running'}.contains(last?['status']);
-          final itemCount = messages.length + (thinking ? 1 : 0);
+          final itemCount =
+              messages.length +
+              session.inbox.notices.length +
+              (thinking ? 1 : 0);
           final scope = session.connection?.scope;
           if (_systemFold case final fold?
               when fold.connection != session.connection) {
@@ -406,10 +387,10 @@ class _ChatScreenState extends State<ChatScreen> {
         child: NavigationToolbar(
           middleSpacing: 0,
           leading: ListenableBuilder(
-            listenable: session.inbox,
-            builder: (_, _) => _CalendarEntry(
-              unread: session.inbox.hasUnread,
-              onPressed: _openSchedule,
+            listenable: session.forYou,
+            builder: (_, _) => _ForYouEntry(
+              unread: session.forYou.unread,
+              onPressed: _openForYou,
             ),
           ),
           middle: FittedBox(
@@ -438,7 +419,7 @@ class _ChatScreenState extends State<ChatScreen> {
     required double topInset,
   }) {
     final connected = session.connection != null;
-    final messages = session.messages;
+    final messages = _conversationRows(session.messages, session.inbox.notices);
     final welcome =
         messages.isEmpty && (!connected || session.questions.isEmpty);
     final scrollUnderHeader = messages.isNotEmpty && session.error == null;
@@ -585,22 +566,60 @@ class _ChatScreenState extends State<ChatScreen> {
           final entry = messages[index];
           final prev = index > 0 ? messages[index - 1] : null;
           final stamp = _timestampHeader(context, entry, prev);
+          final card = entry['_notice'] as DeviceNotice?;
           return Column(
+            key: card != null && card.id == _targetId ? _cardKey : null,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (index == 0 && session.inbox.cursor != null)
+                TextButton(
+                  onPressed: () => session.inbox.refresh(more: true),
+                  child: Text(context.tr('加载更早通知')),
+                ),
               if (stamp != null) _TimestampDivider(label: stamp),
-              _Message(
-                entry: entry,
-                session: session,
-                maxWidth: layout.maxWidth,
-                onRetry: () => session.retry(entry),
-              ),
+              if (card != null)
+                NoticeCard(
+                  key: ValueKey(card.id),
+                  inbox: session.inbox,
+                  notice: card,
+                  offerPermission:
+                      card.id == session.inbox.notices.firstOrNull?.id,
+                )
+              else
+                _Message(
+                  entry: entry,
+                  session: session,
+                  maxWidth: layout.maxWidth,
+                  onRetry: () => session.retry(entry),
+                ),
             ],
           );
         },
       ),
     );
   }
+}
+
+// View-only rows never enter the outgoing queue or conversation history.
+List<Json> _conversationRows(List<Json> messages, List<DeviceNotice> notices) {
+  if (notices.isEmpty) return messages;
+  final cards = notices.reversed.where((n) => n.inInbox).toList()
+    ..sort((a, b) => a.created.compareTo(b.created));
+  final result = <Json>[];
+  int i = 0;
+  void addCard(DeviceNotice item) => result.add({
+    '_notice': item,
+    'occurred_at': item.created.toIso8601String(),
+  });
+  for (final row in messages) {
+    final at = _parseOccurredAt(row);
+    while (i < cards.length && (at == null || cards[i].created.isBefore(at))) {
+      addCard(cards[i++]);
+    }
+    result.add(row);
+  }
+  cards.skip(i).forEach(addCard);
+  return result;
 }
 
 DateTime? _parseOccurredAt(Json entry) {
@@ -678,48 +697,10 @@ class _TimestampDivider extends StatelessWidget {
   }
 }
 
-class _CalendarEntry extends StatefulWidget {
-  const _CalendarEntry({required this.unread, required this.onPressed});
+class _ForYouEntry extends StatelessWidget {
+  const _ForYouEntry({required this.unread, required this.onPressed});
   final bool unread;
   final VoidCallback onPressed;
-  @override
-  State<_CalendarEntry> createState() => _CalendarEntryState();
-}
-
-class _CalendarEntryState extends State<_CalendarEntry>
-    with WidgetsBindingObserver {
-  int _day = DateTime.now().day;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _refreshDay();
-  }
-
-  void _refreshDay() {
-    final now = DateTime.now();
-    if (_day != now.day) setState(() => _day = now.day);
-    _timer?.cancel();
-    _timer = Timer(
-      DateTime(now.year, now.month, now.day + 1).difference(now),
-      _refreshDay,
-    );
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshDay();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -727,7 +708,7 @@ class _CalendarEntryState extends State<_CalendarEntry>
       alignment: Alignment.centerLeft,
       widthFactor: 1,
       child: TextButton(
-        onPressed: widget.onPressed,
+        onPressed: onPressed,
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 6),
           foregroundColor: colors.onSurface,
@@ -736,54 +717,15 @@ class _CalendarEntryState extends State<_CalendarEntry>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ExcludeSemantics(
-              child: Transform.rotate(
-                angle: -.07,
-                child: Container(
-                  width: 25,
-                  height: 26,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLowest,
-                    border: Border.all(color: colors.outlineVariant),
-                    borderRadius: BorderRadius.circular(5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: colors.outlineVariant,
-                        offset: const Offset(1, 1),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      Container(height: 4, color: colors.primary),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '$_day',
-                            style: TextStyle(
-                              fontFamily: 'serif',
-                              fontSize: 15,
-                              height: 1.1,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            const Icon(Icons.favorite_border_rounded, size: 20),
             const SizedBox(width: 7),
             Text(
-              context.tr('日程'),
-              semanticsLabel: widget.unread
-                  ? context.tr('日程，有未读通知')
-                  : context.tr('日程'),
+              context.tr('为你'),
+              semanticsLabel: unread
+                  ? context.tr('为你，有未读资料')
+                  : context.tr('为你'),
             ),
-            if (widget.unread) ...[
+            if (unread) ...[
               const SizedBox(width: 4),
               ExcludeSemantics(child: Badge(backgroundColor: colors.primary)),
             ],

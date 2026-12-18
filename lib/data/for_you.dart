@@ -1,0 +1,143 @@
+import 'package:flutter/foundation.dart';
+
+import 'agent_api.dart';
+
+class SupportMaterial {
+  SupportMaterial.fromJson(Json item)
+    : id = item['id'] as String,
+      name = item['name'] as String,
+      summary = item['summary'] as String,
+      created = DateTime.parse(item['created_at'] as String).toLocal(),
+      archived = item['archived'] == true,
+      read = item['read'] == true;
+
+  final String id, name, summary;
+  final DateTime created;
+  final bool archived;
+  bool read;
+
+  String get title {
+    final stem = name.replaceFirst(
+      RegExp(r'\.(md|txt|csv|json)$', caseSensitive: false),
+      '',
+    );
+    return stem.isEmpty ? name : stem;
+  }
+}
+
+class SupportFocus {
+  SupportFocus.fromJson(Json item)
+    : id = item['id'] as String,
+      goal = item['goal'] as String,
+      next = item['next_step'] as String,
+      version = item['version'] as int,
+      paused = item['status'] == 'paused';
+
+  final String id, goal, next;
+  final int version;
+  final bool paused;
+}
+
+class ForYouFeed extends ChangeNotifier {
+  ForYouFeed(this.api);
+  final AgentApi api;
+  List<SupportMaterial> materials = [];
+  List<SupportFocus> focuses = [];
+  bool loaded = false, failed = false, enabled = false;
+  bool get unread => materials.any((item) => !item.read && !item.archived);
+  Connection? _connection;
+  int _revision = 0;
+  bool _disposed = false;
+  DateTime? _lastRefresh;
+
+  void connect(Connection conn) {
+    _revision++;
+    _connection = conn;
+    materials = [];
+    focuses = [];
+    loaded = failed = enabled = false;
+    _lastRefresh = null;
+  }
+
+  Future<void> refresh({bool periodic = false}) async {
+    final conn = _connection;
+    if (conn == null || _disposed) return;
+    final now = DateTime.now();
+    if (periodic &&
+        _lastRefresh != null &&
+        now.difference(_lastRefresh!) < const Duration(seconds: 60)) {
+      return;
+    }
+    _lastRefresh = now;
+    final ticket = ++_revision;
+    try {
+      final result = await api.request(conn, 'for-you');
+      if (_disposed || ticket != _revision) return;
+      final files = (result['materials'] as List)
+          .cast<Json>()
+          .map(SupportMaterial.fromJson)
+          .toList();
+      final work = (result['focuses'] as List)
+          .cast<Json>()
+          .map(SupportFocus.fromJson)
+          .toList();
+      materials = files;
+      focuses = work;
+      enabled = result['enabled'] == true;
+      loaded = true;
+      failed = false;
+    } catch (_) {
+      if (_disposed || ticket != _revision) return;
+      failed = true;
+    }
+    notifyListeners();
+  }
+
+  String _id(String value) {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(value)) {
+      throw const FormatException();
+    }
+    return value;
+  }
+
+  Future<String> open(SupportMaterial material) async {
+    final conn = _connection!;
+    final result = await api.request(
+      conn,
+      'for-you/materials/${_id(material.id)}/read',
+      body: {},
+    );
+    if (_disposed || conn != _connection) {
+      throw StateError('Connection changed');
+    }
+    final content = result['content'] as String;
+    _revision++;
+    for (final item in materials) {
+      if (item.id == material.id) item.read = true;
+    }
+    notifyListeners();
+    return content;
+  }
+
+  Future<void> toggle(Object entry) async {
+    final conn = _connection!;
+    final path = switch (entry) {
+      SupportMaterial m =>
+        'materials/${_id(m.id)}/${m.archived ? "restore" : "archive"}',
+      SupportFocus f =>
+        'focuses/${_id(f.id)}/${f.version}/${f.paused ? "resume" : "pause"}',
+      _ => throw ArgumentError(),
+    };
+    try {
+      await api.request(conn, 'for-you/$path', body: {});
+    } finally {
+      if (!_disposed && conn == _connection) await refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

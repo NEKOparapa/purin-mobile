@@ -7,6 +7,7 @@ import 'agent_api.dart';
 import 'mobile_terminal_tools.dart';
 import 'mobile_connectors.dart';
 import 'device_inbox.dart';
+import 'for_you.dart';
 import 'chat_history.dart';
 import 'mobile_store.dart';
 import 'mobile_signals.dart';
@@ -27,6 +28,7 @@ class MobileSession extends ChangeNotifier {
   String? installation;
   final AgentApi api;
   late final inbox = DeviceInbox(api);
+  late final forYou = ForYouFeed(api);
   final MobileSignals signals;
   final MobileScreenshots screenshots;
   final MobileConnectors connectors;
@@ -292,6 +294,7 @@ class MobileSession extends ChangeNotifier {
     questions = [];
     connection = value;
     inbox.connect(value);
+    forYou.connect(value);
     await _refreshSignals();
     await _configureScreenshots();
   }
@@ -486,9 +489,14 @@ class MobileSession extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (_syncing || connection == null || _disposed) return;
+    if (connection == null || _disposed) return;
+    // A slow history or media upload must not delay time-sensitive reminders.
+    if (_foreground) {
+      unawaited(inbox.poll());
+      unawaited(forYou.refresh(periodic: true));
+    }
+    if (_syncing) return;
     _syncing = true;
-    if (_foreground) unawaited(inbox.poll());
     try {
       await _run(() async {
         final conn = connection!;
@@ -917,6 +925,7 @@ class MobileSession extends ChangeNotifier {
     language.dispose();
     themeMode.dispose();
     inbox.dispose();
+    forYou.dispose();
     super.dispose();
   }
 }

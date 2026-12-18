@@ -1,0 +1,303 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:purin_mobile/data/agent_api.dart';
+import 'package:purin_mobile/data/device_inbox.dart';
+import 'package:purin_mobile/data/mobile_session.dart';
+import 'package:purin_mobile/data/mobile_store.dart';
+import 'package:purin_mobile/data/schedule.dart';
+import 'package:purin_mobile/screens/chat_screen.dart';
+
+class _PhoneInbox extends DeviceInbox {
+  _PhoneInbox(super.api);
+  @override
+  bool get supported => true;
+}
+
+class _NoticeSession extends MobileSession {
+  _NoticeSession(AgentApi api) : super(DeviceStore(), api);
+  late final _inbox = _PhoneInbox(api);
+  @override
+  DeviceInbox get inbox => _inbox;
+  @override
+  final List<Json> messages = [
+    {
+      'id': 'm1',
+      'role': 'user',
+      'text': '录制前',
+      'occurred_at': '2026-01-01T07:59:00Z',
+    },
+    {
+      'id': 'm2',
+      'role': 'assistant',
+      'text': '录制后',
+      'occurred_at': '2026-01-01T08:01:00Z',
+    },
+  ];
+}
+
+class _NoticeApi extends AgentApi {
+  bool read = false, archived = false, paused = false, seen = false;
+  String? action;
+  Json get notice => {
+    'id': 'n0',
+    'title': '提交演示',
+    'body': '打开录屏',
+    'created_at': '2026-01-01T08:00:00Z',
+    'read_at': read ? 'now' : null,
+    'confirmed': action == 'confirm',
+    'snoozed_until': action == 'snooze10' ? '2026-01-01T08:10:00Z' : null,
+    'attachments': [],
+  };
+
+  @override
+  Future<Json> request(Connection connection, String path, {Json? body}) async {
+    if (path.startsWith('notifications?')) {
+      return {
+        'items': [notice],
+        'next_cursor': null,
+      };
+    }
+    if (path.startsWith('notifications/n0/')) {
+      read = true;
+      action = path.split('/').last;
+      return notice;
+    }
+    if (path == 'for-you') {
+      return {
+        'materials': [
+          {
+            'id': 'a',
+            'name': '演示脚本.md',
+            'summary': '三个镜头',
+            'created_at': '2026-01-01T08:00:00Z',
+            'read': seen,
+            'archived': archived,
+          },
+        ],
+        'focuses': [
+          {
+            'id': 'f',
+            'goal': '准备发布',
+            'next_step': '检查清单',
+            'status': paused ? 'paused' : 'active',
+            'version': paused ? 2 : 1,
+          },
+        ],
+        'enabled': true,
+      };
+    }
+    switch (path) {
+      case 'for-you/materials/a/read':
+        seen = true;
+        return {'content': '先对准镜头。'};
+      case 'for-you/materials/a/archive':
+        archived = true;
+      case 'for-you/materials/a/restore':
+        archived = false;
+      case 'for-you/focuses/f/1/pause':
+        paused = true;
+      case 'for-you/focuses/f/2/resume':
+        paused = false;
+      default:
+        throw StateError(path);
+    }
+    return {};
+  }
+}
+
+Json _entry(String id, String title, DateTime at, {bool triggered = false}) => {
+  'id': id,
+  'title': title,
+  'trigger_at': at.toUtc().toIso8601String(),
+  'content': '日程内容',
+  'action': 'notify_agent',
+  'status': triggered ? 'triggered' : 'scheduled',
+};
+
+void main() {
+  testWidgets('系统通知打开聊天卡片，确认、延后与撤销写回服务端', (tester) async {
+    final api = _NoticeApi();
+    final session = _NoticeSession(api);
+    final conn = Connection('http://localhost', 'phone', 'test');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var launch = true;
+    messenger.setMockMethodCallHandler(noticeChannel, (call) async {
+      if (call.method == 'takeOpen' && launch) {
+        launch = false;
+        return {'scope': conn.scope, 'id': 'n0'};
+      }
+      return call.method == 'status' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(noticeChannel, null));
+    session.connection = conn;
+    session.inbox.connect(conn);
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: ChatScreen(session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('打开录屏'), findsOneWidget);
+    expect(find.text('为你'), findsOneWidget);
+    expect(find.text('Purin'), findsOneWidget);
+    expect(api.read, isTrue);
+    final position = tester.getCenter(find.text('提交演示')).dy;
+    expect(tester.getCenter(find.text('录制前')).dy, lessThan(position));
+    expect(tester.getCenter(find.text('录制后')).dy, greaterThan(position));
+    expect(session.messages, hasLength(2));
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('知道了');
+    expect(find.text('已确认'), findsOneWidget);
+    await tap('撤销');
+    await tap('稍后提醒');
+    await tap('10 分钟后');
+    expect(api.action, 'snooze10');
+    expect(find.textContaining('已改到'), findsOneWidget);
+  });
+
+  testWidgets('关闭系统通知权限时，最新的聊天卡片提供原有授权入口', (tester) async {
+    final session = _NoticeSession(_NoticeApi());
+    final conn = Connection('http://localhost', 'phone', 'test');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var enabled = false;
+    messenger.setMockMethodCallHandler(noticeChannel, (call) async {
+      if (call.method == 'enable') enabled = true;
+      if (call.method == 'enable' || call.method == 'status') return enabled;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(noticeChannel, null));
+    session.connection = conn;
+    session.inbox.connect(conn);
+    addTearDown(session.dispose);
+    await session.inbox.refresh();
+    await tester.pumpWidget(MaterialApp(home: ChatScreen(session: session)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('获取通知权限'));
+    await tester.pumpAndSettle();
+    expect(enabled, isTrue);
+    expect(find.text('获取通知权限'), findsNothing);
+    expect(find.text('提交演示'), findsOneWidget);
+  });
+
+  testWidgets('资料归档、恢复和跟进操作独立于提醒，带到对话保留草稿', (tester) async {
+    final api = _NoticeApi();
+    final session = MobileSession(DeviceStore(), api);
+    final conn = Connection('http://localhost', 'phone', 'test');
+    session.connection = conn;
+    session.forYou.connect(conn);
+    addTearDown(session.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: ChatScreen(session: session)));
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(find.byType(TextField), '原有草稿');
+    await tap('为你');
+    expect(find.text('提交演示'), findsNothing);
+    expect(tester.getCenter(find.byTooltip('归档')).dx, greaterThan(265));
+    await tap('演示脚本');
+    expect(api.seen, isTrue);
+    expect(find.text('先对准镜头。'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, '归档'));
+    await tester.pumpAndSettle();
+    expect(find.text('演示脚本'), findsNothing);
+    await tester.tap(find.byTooltip('归档'));
+    await tester.pumpAndSettle();
+    await tap('演示脚本');
+    await tap('移回已备好');
+    await tap('返回');
+    await tap('准备发布');
+    await tap('暂停跟进');
+    expect(api.paused, isTrue);
+    await tap('恢复跟进');
+    expect(api.paused, isFalse);
+    await tap('为你');
+    await tap('演示脚本');
+    await tap('带到对话');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '原有草稿\n\n《演示脚本》\n先对准镜头。',
+    );
+    expect(session.messages, isEmpty);
+  });
+
+  testWidgets('为你可分类、搜索摘要和下一步，返回列表保留筛选并且不误标已读', (tester) async {
+    final api = _NoticeApi();
+    final session = MobileSession(DeviceStore(), api);
+    final conn = Connection('http://localhost', 'phone', 'test');
+    session.connection = conn;
+    session.forYou.connect(conn);
+    addTearDown(session.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: ChatScreen(session: session)));
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('为你'));
+    expect(find.textContaining('份资料已备好'), findsNothing);
+    await tap(find.text('资料'));
+    expect(find.text('演示脚本'), findsOneWidget);
+    expect(find.text('准备发布'), findsNothing);
+    await tap(find.byTooltip('搜索资料'));
+    await tester.enterText(find.byType(TextField), '镜头');
+    await tester.pumpAndSettle();
+    expect(find.text('演示脚本'), findsOneWidget);
+    expect(api.seen, isFalse);
+    await tester.enterText(find.byType(TextField), '发布');
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的内容'), findsOneWidget);
+    await tap(find.byTooltip('清除搜索'));
+    expect(find.text('演示脚本'), findsOneWidget);
+    await tap(find.text('取消'));
+    await tap(find.text('跟进'));
+    expect(find.text('演示脚本'), findsNothing);
+    await tap(find.byTooltip('搜索跟进事项'));
+    await tester.enterText(find.byType(TextField), '清单');
+    await tester.pumpAndSettle();
+    await tap(find.text('准备发布'));
+    expect(find.text('暂停跟进'), findsOneWidget);
+    await tap(find.text('为你'));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '清单',
+    );
+    await tap(find.text('取消'));
+    await tap(find.byTooltip('归档'));
+    expect(find.byTooltip('搜索归档资料'), findsOneWidget);
+    expect(find.text('还没有归档的资料。'), findsOneWidget);
+    await tap(find.text('返回'));
+    expect(find.text('演示脚本'), findsNothing);
+    await tap(find.text('为你'));
+    expect(find.text('演示脚本'), findsOneWidget);
+    expect(find.text('准备发布'), findsOneWidget);
+  });
+
+  test('缺少时区的日程时间不可当作手机本地时间', () {
+    expect(
+      () => ScheduleEntry.fromJson({
+        ..._entry('x', '测试', DateTime.now()),
+        'trigger_at': '2026-01-01T18:00:00',
+      }),
+      throwsFormatException,
+    );
+  });
+}

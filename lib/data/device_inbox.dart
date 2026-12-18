@@ -18,6 +18,14 @@ class NoticeFile {
 class DeviceNotice {
   DeviceNotice.fromJson(Json row)
     : id = row['id'] as String,
+      created = DateTime.parse(
+        (row['created_at'] ?? row['notify_at']) as String,
+      ).toLocal(),
+      snoozedUntil = DateTime.tryParse(
+        row['snoozed_until'] as String? ?? '',
+      )?.toLocal(),
+      confirmed = row['confirmed'] == true,
+      reminded = row['reminded'] == true,
       title = row['title'] as String,
       body = row['body'] as String,
       notifyAt = DateTime.parse(
@@ -35,7 +43,9 @@ class DeviceNotice {
           .map(NoticeFile.fromJson)
           .toList();
   final String id, title, body;
-  final DateTime notifyAt;
+  final DateTime notifyAt, created;
+  final DateTime? snoozedUntil;
+  final bool confirmed, reminded;
   final List<String> targetNames;
   final String status;
   final bool inInbox;
@@ -306,6 +316,38 @@ class DeviceInbox extends ChangeNotifier {
     loading = false;
     _listing = null;
     await refresh();
+  }
+
+  Future<void> act(DeviceNotice notice, String action) async {
+    final conn = connection;
+    if (conn == null || !notice.inInbox || _disposed) return;
+    if (!const {'confirm', 'snooze10', 'snooze30', 'undo'}.contains(action)) {
+      throw ArgumentError();
+    }
+    final gen = _generation;
+    final row = await api.request(
+      conn,
+      'notifications/${_segment(notice.id)}/$action',
+      body: {},
+    );
+    if (!_current(gen)) return;
+    final changed = DeviceNotice.fromJson(row);
+    if (changed.id != notice.id) throw const FormatException();
+    _listGeneration++;
+    _listing = null;
+    loading = false;
+    notices = [
+      for (final n in notices)
+        if (n.id == notice.id) changed else n,
+    ];
+    hasUnread = notices.any((n) => !n.read && !n.expired);
+    notifyListeners();
+    if (supported) {
+      await noticeChannel.invokeMethod<void>('dismiss', {
+        'scope': conn.scope,
+        'id': notice.id,
+      });
+    }
   }
 
   Future<bool> save(DeviceNotice notice, NoticeFile file) async {
