@@ -8,11 +8,13 @@ class SupportMaterial {
       name = item['name'] as String,
       summary = item['summary'] as String,
       created = DateTime.parse(item['created_at'] as String).toLocal(),
+      version = item['version'] as int? ?? 1,
       archived = item['archived'] == true,
       read = item['read'] == true;
 
   final String id, name, summary;
   final DateTime created;
+  final int version;
   final bool archived;
   bool read;
 
@@ -31,11 +33,12 @@ class SupportFocus {
       goal = item['goal'] as String,
       next = item['next_step'] as String,
       version = item['version'] as int,
+      standalone = item['standalone'] == true,
       paused = item['status'] == 'paused';
 
   final String id, goal, next;
   final int version;
-  final bool paused;
+  final bool paused, standalone;
 }
 
 class ForYouFeed extends ChangeNotifier {

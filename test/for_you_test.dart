@@ -38,6 +38,7 @@ class _NoticeSession extends MobileSession {
 class _NoticeApi extends AgentApi {
   bool read = false, archived = false, paused = false, seen = false;
   String? action;
+  int revision = 1;
   Json get notice => {
     'id': 'n0',
     'title': '提交演示',
@@ -68,6 +69,7 @@ class _NoticeApi extends AgentApi {
           {
             'id': 'a',
             'name': '演示脚本.md',
+            'version': revision,
             'summary': '三个镜头',
             'created_at': '2026-01-01T08:00:00Z',
             'read': seen,
@@ -89,7 +91,7 @@ class _NoticeApi extends AgentApi {
     switch (path) {
       case 'for-you/materials/a/read':
         seen = true;
-        return {'content': '先对准镜头。'};
+        return {'content': revision == 1 ? '先对准镜头。' : '更新后的脚本。'};
       case 'for-you/materials/a/archive':
         archived = true;
       case 'for-you/materials/a/restore':
@@ -213,6 +215,11 @@ void main() {
     await tap('演示脚本');
     expect(api.seen, isTrue);
     expect(find.text('先对准镜头。'), findsOneWidget);
+    api.revision++;
+    await session.forYou.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('更新后的脚本。'), findsOneWidget);
+    expect(find.text('先对准镜头。'), findsNothing);
     await tester.tap(find.widgetWithText(OutlinedButton, '归档'));
     await tester.pumpAndSettle();
     expect(find.text('演示脚本'), findsNothing);
@@ -231,7 +238,7 @@ void main() {
     await tap('带到对话');
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '原有草稿\n\n《演示脚本》\n先对准镜头。',
+      '原有草稿\n\n《演示脚本》\n更新后的脚本。',
     );
     expect(session.messages, isEmpty);
   });

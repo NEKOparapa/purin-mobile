@@ -35,16 +35,36 @@ class _ForYouScreenState extends State<ForYouScreen> {
   bool searching = false;
   String? selected, content;
   int request = 0;
+  int? openedVersion;
   ForYouFeed get feed => widget.feed;
 
   @override
   void initState() {
     super.initState();
+    feed.addListener(_refreshOpenFile);
     unawaited(feed.refresh());
   }
 
   @override
+  void didUpdateWidget(ForYouScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.feed != feed) {
+      oldWidget.feed.removeListener(_refreshOpenFile);
+      feed.addListener(_refreshOpenFile);
+      _back();
+      unawaited(feed.refresh());
+    }
+  }
+
+  void _refreshOpenFile() {
+    if (selected == null || openedVersion == null) return;
+    final file = feed.materials.where((m) => m.id == selected).firstOrNull;
+    if (file != null && file.version != openedVersion) unawaited(_open(file));
+  }
+
+  @override
   void dispose() {
+    feed.removeListener(_refreshOpenFile);
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -65,6 +85,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
         _search.clear();
       }
       selected = null;
+      openedVersion = null;
       content = null;
       failed = false;
     });
@@ -74,6 +95,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
     final ticket = ++request;
     setState(() {
       selected = m.id;
+      openedVersion = m.version;
       content = null;
       failed = false;
     });
@@ -262,7 +284,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
                         for (final (index, item) in work)
                           _row(
                             item.goal,
-                            item.paused || !feed.enabled
+                            item.paused || !item.standalone && !feed.enabled
                                 ? context.tr('已暂停')
                                 : item.next,
                             index,
@@ -576,6 +598,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
     final title = file?.title ?? focus!.goal;
     final colors = Theme.of(context).colorScheme;
     final paused = focus?.paused ?? false;
+    final enabled = feed.enabled || focus?.standalone == true;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, topInset, 20, 12),
       child: Column(
@@ -596,7 +619,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
                 Text(
                   file != null
                       ? '${file.name} · ${_time(file.created)}'
-                      : context.tr(paused || !feed.enabled ? '已暂停' : '正在跟进'),
+                      : context.tr(paused || !enabled ? '已暂停' : '正在跟进'),
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
                     fontSize: 13,
@@ -642,7 +665,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
                 label: Text(context.tr('带到对话')),
               ),
               OutlinedButton.icon(
-                onPressed: busy || focus != null && !feed.enabled
+                onPressed: busy || focus != null && !enabled
                     ? null
                     : () => _toggle(file ?? focus!),
                 icon: Icon(
