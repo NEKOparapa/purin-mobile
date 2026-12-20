@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../data/for_you.dart';
 import '../l10n/app_language.dart';
+import '../widgets/markdown_content.dart';
 import '../widgets/shared.dart';
 
 enum _View { all, materials, focuses }
@@ -596,6 +597,12 @@ class _ForYouScreenState extends State<ForYouScreen> {
 
   Widget _detail(SupportMaterial? file, SupportFocus? focus, double topInset) {
     final title = file?.title ?? focus!.goal;
+    final markdown =
+        file == null ||
+        RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(file.name);
+    final body = focus?.next ?? content;
+    final hasHeading =
+        file != null && markdown && RegExp(r'^\s*#\s+\S').hasMatch(body ?? '');
     final colors = Theme.of(context).colorScheme;
     final paused = focus?.paused ?? false;
     final enabled = feed.enabled || focus?.standalone == true;
@@ -626,25 +633,28 @@ class _ForYouScreenState extends State<ForYouScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 23,
+                if (!hasHeading)
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 23,
+                    ),
                   ),
-                ),
                 if (focus != null)
                   _heading(context.tr('下一步'))
-                else
+                else if (!hasHeading)
                   const SizedBox(height: 22),
                 if (failed && file != null)
                   TextButton(
                     onPressed: () => _open(file),
                     child: Text(context.tr('读取失败，点击重试')),
                   )
+                else if (markdown && body != null)
+                  MarkdownContent(body, article: true)
                 else
                   SelectableText(
-                    focus?.next ?? content ?? context.tr('正在读取…'),
+                    body ?? context.tr('正在读取…'),
                     style: const TextStyle(fontSize: 15.5, height: 1.85),
                   ),
               ],

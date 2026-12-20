@@ -158,6 +158,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // The desktop changes this card without a new mobile notification.
+    api.action = 'confirm';
+    await session.inbox.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('已确认'), findsOneWidget);
+    expect(find.text('知道了'), findsNothing);
+    api.action = 'undo';
+    await session.inbox.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('已确认'), findsNothing);
     await tap('知道了');
     expect(find.text('已确认'), findsOneWidget);
     await tap('撤销');

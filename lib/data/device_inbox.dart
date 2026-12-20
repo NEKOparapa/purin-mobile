@@ -93,7 +93,12 @@ Future<void> receiveNotices(
     for (final row in (page['items'] as List).cast<Json>()) {
       if (!active()) return;
       final notice = DeviceNotice.fromJson(row);
-      if (!notice.expired && !notice.read && !await present(notice)) return;
+      if (!notice.expired &&
+          !notice.read &&
+          !notice.confirmed &&
+          !await present(notice)) {
+        return;
+      }
       if (!active()) return;
       await api.request(
         conn,
@@ -247,6 +252,18 @@ class DeviceInbox extends ChangeNotifier {
           .cast<Json>()
           .map(DeviceNotice.fromJson)
           .toList();
+      // Another device may have handled a banner that is still in the tray.
+      if (supported) {
+        final confirmed = notices
+            .where((n) => n.confirmed)
+            .map((n) => n.id)
+            .toSet();
+        for (final row in rows) {
+          if (row.confirmed && !confirmed.contains(row.id)) {
+            unawaited(_dismiss(conn, row.id));
+          }
+        }
+      }
       var tail = page['next_cursor'] as String?;
       if (more) {
         final ids = notices.map((n) => n.id).toSet();
@@ -263,7 +280,7 @@ class DeviceInbox extends ChangeNotifier {
       }
       cursor = tail;
       error = null;
-      var found = notices.any((n) => !n.read && !n.expired);
+      var found = notices.any((n) => !n.read && !n.expired && !n.confirmed);
       if (!found && tail != null) {
         final older = await api.request(conn, 'notifications?unread=1&limit=1');
         if (!_current(gen) || request != _listGeneration) return;
@@ -278,6 +295,17 @@ class DeviceInbox extends ChangeNotifier {
         loading = false;
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> _dismiss(Connection conn, String id) async {
+    try {
+      await noticeChannel.invokeMethod<void>('dismiss', {
+        'scope': conn.scope,
+        'id': id,
+      });
+    } on PlatformException {
+      // Native dismissal must not prevent the chat card from updating.
     }
   }
 
@@ -308,10 +336,7 @@ class DeviceInbox extends ChangeNotifier {
     for (final item in notices) {
       if (item.id == notice.id) item.read = true;
     }
-    await noticeChannel.invokeMethod<void>('dismiss', {
-      'scope': conn.scope,
-      'id': notice.id,
-    });
+    await _dismiss(conn, notice.id);
     _listGeneration++;
     loading = false;
     _listing = null;
@@ -340,14 +365,9 @@ class DeviceInbox extends ChangeNotifier {
       for (final n in notices)
         if (n.id == notice.id) changed else n,
     ];
-    hasUnread = notices.any((n) => !n.read && !n.expired);
+    hasUnread = notices.any((n) => !n.read && !n.expired && !n.confirmed);
     notifyListeners();
-    if (supported) {
-      await noticeChannel.invokeMethod<void>('dismiss', {
-        'scope': conn.scope,
-        'id': notice.id,
-      });
-    }
+    if (supported) await _dismiss(conn, notice.id);
   }
 
   Future<bool> save(DeviceNotice notice, NoticeFile file) async {

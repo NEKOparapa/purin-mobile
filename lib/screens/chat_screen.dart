@@ -13,6 +13,7 @@ import '../widgets/app_theme.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/chat_composer.dart';
 import '../widgets/chat_mascot.dart';
+import '../widgets/markdown_content.dart';
 import '../widgets/mascot_island.dart';
 import '../widgets/question_cards.dart';
 import '../widgets/shared.dart';
@@ -831,15 +832,6 @@ class _Message extends StatelessWidget {
     }[entry['status']];
 
     final text = entry['text'] as String;
-    final body = SelectableText(
-      text,
-      style: TextStyle(
-        color: colors.onSurface,
-        fontSize: 15.5,
-        height: 1.62,
-        letterSpacing: -0.1,
-      ),
-    );
 
     return Padding(
       padding: EdgeInsets.only(bottom: user ? 14 : 16),
@@ -905,7 +897,7 @@ class _Message extends StatelessWidget {
                             )
                           else if (file['name'] is String)
                             _DocumentName(name: file['name']),
-                      if (text.trim().isNotEmpty) body,
+                      if (text.trim().isNotEmpty) MarkdownContent(text),
                     ],
                   ),
                 ),

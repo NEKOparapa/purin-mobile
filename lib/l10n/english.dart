@@ -110,6 +110,7 @@ const englishMessages = <String, String>{
   '服务地址': 'Service URL',
   '设备 ID': 'Device ID',
   '配对链接': 'Pairing link',
+  '无法打开链接': 'Unable to open link',
   '手动配置': 'Manual setup',
   '配对并连接': 'Pair and connect',
   '设备令牌': 'Device token',
