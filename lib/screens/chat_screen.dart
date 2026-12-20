@@ -9,6 +9,7 @@ import '../data/agent_api.dart';
 import '../data/device_inbox.dart';
 import '../data/island_activity.dart';
 import '../data/mobile_session.dart';
+import '../data/question.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/chat_composer.dart';
@@ -462,6 +463,13 @@ class _ChatScreenState extends State<ChatScreen> {
     required double listTopInset,
   }) {
     final connected = session.connection != null;
+    final inline = {
+      for (final row in messages)
+        if (row['question'] != null) row['question']['id'],
+    };
+    final pending = session.questions
+        .where((q) => !inline.contains(q.id))
+        .toList();
     final showTopics = welcome && !keyboard && bounds.maxHeight > 300;
     return Column(
       children: [
@@ -480,12 +488,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   topInset: listTopInset,
                 ),
         ),
-        if (session.questions.isNotEmpty && connected)
+        if (pending.isNotEmpty && connected)
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: bounds.maxHeight * .38),
             child: SingleChildScrollView(
               child: QuestionCards(
-                questions: session.questions,
+                questions: pending,
                 onAnswer: session.answerQuestion,
                 onDismiss: session.dismissQuestion,
               ),
@@ -585,6 +593,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   notice: card,
                   offerPermission:
                       card.id == session.inbox.notices.firstOrNull?.id,
+                )
+              else if (entry['question'] case final Json question)
+                QuestionCards(
+                  key: ValueKey(question['id']),
+                  questions: [PendingQuestion.fromJson(question)],
+                  onAnswer: session.answerQuestion,
+                  onDismiss: session.dismissQuestion,
                 )
               else
                 _Message(

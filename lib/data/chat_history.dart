@@ -4,13 +4,15 @@ import 'agent_api.dart';
 
 /// One authenticated connection's chat projection. Server pages are newest first.
 class ChatHistory {
-  ({String head, List<Json> rows, Map<String, int> indexes})? _page;
+  ({String head, int? revision, List<Json> rows, Map<String, int> indexes})?
+  _page;
   bool get loaded => _page != null;
 
   Future<List<Json>> read(AgentApi api, Connection connection) async {
     const path = 'history?view=dialogue&limit=100';
     var page = await api.request(connection, path);
     final head = jsonEncode(page);
+    final revision = page['question_revision'] as int?;
     final cached = _page;
     if (cached != null && cached.head == head) {
       return cached.rows.reversed.toList();
@@ -23,7 +25,13 @@ class ChatHistory {
         if (row['role'] is! String || row['text'] is! String) {
           throw const FormatException('服务端返回的对话历史格式有误');
         }
-        if (ids.add(row['id'] as String)) rows.add(row);
+        if (ids.add(row['id'] as String)) {
+          rows.add(
+            row['answer_to'] == null
+                ? row
+                : {...row, 'status': row['answer_status']},
+          );
+        }
       }
       final cursor = page['next_cursor'] as String?;
       if (cursor == null) break;
@@ -33,7 +41,11 @@ class ChatHistory {
       if (cached != null && rows.isNotEmpty) {
         final anchor = rows.last['id'];
         final index = cached.indexes[anchor];
-        if (index != null) {
+        if (index != null &&
+            (revision == cached.revision ||
+                !cached.rows
+                    .skip(index + 1)
+                    .any((r) => r['question']?['status'] == 'pending'))) {
           rows.addAll(
             cached.rows
                 .skip(index + 1)
@@ -52,6 +64,7 @@ class ChatHistory {
     }
     _page = (
       head: head,
+      revision: revision,
       rows: rows,
       indexes: {
         for (var i = 0; i < rows.length; i++) rows[i]['id'] as String: i,

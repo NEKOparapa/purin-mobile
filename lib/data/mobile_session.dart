@@ -140,6 +140,10 @@ class MobileSession extends ChangeNotifier {
   bool get chatHistoryLoaded => _history.loaded;
   List<Json> _serverMessages = [];
   List<Json> _outgoing = [];
+  final Map<String, Json> _answers = {};
+  Future<List<Json>>? _readingDialogue;
+  Timer? _answerTimer;
+  DateTime? _answerStart;
   ({String id, String? job})? get pendingIslandReply {
     for (final entry in _outgoing.reversed) {
       if (const {'sending', 'queued', 'running'}.contains(entry['status'])) {
@@ -151,7 +155,7 @@ class MobileSession extends ChangeNotifier {
 
   List<PendingQuestion> questions = [];
   List<Json> get messages {
-    if (_outgoing.isEmpty) return _serverMessages;
+    if (_outgoing.isEmpty && _answers.isEmpty) return _serverMessages;
     final byEvent = {
       for (final m in _outgoing)
         if (m['event_id'] != null) m['event_id']: m,
@@ -165,6 +169,7 @@ class MobileSession extends ChangeNotifier {
           row,
       for (final m in _outgoing)
         if (!serverIds.contains(m['event_id'])) m,
+      ..._answers.values,
     ];
   }
 
@@ -259,6 +264,9 @@ class MobileSession extends ChangeNotifier {
     ).where((event) => event['path'] == 'perceptions').toList();
     _history = ChatHistory();
     _serverMessages = [];
+    _answers.clear();
+    _answerTimer?.cancel();
+    _readingDialogue = null;
     _outgoing = List<Json>.from(saved['outgoing'] ?? [])
         .where(
           (row) =>
@@ -419,42 +427,105 @@ class MobileSession extends ChangeNotifier {
   }) async {
     final conn = connection;
     if (conn == null) throw StateError(language.value.text('请先连接设备'));
+    if (_answers.containsKey(id)) return;
+    final text = [
+      selectedOptions.join('、'),
+      answerText.trim(),
+    ].where((part) => part.isNotEmpty).join('\n');
+    if (text.isEmpty) throw StateError(language.value.text('请至少选择一个选项或填写回答内容'));
+    // Transient bubble only. It must never be retried as an ordinary POST /messages.
+    _answers[id] = {
+      'id': '$id:answered',
+      'role': 'user',
+      'answer_to': id,
+      'text': text,
+      'status': 'sending',
+      'occurred_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    _notify();
     try {
-      await api.request(
+      final item = await api.request(
         conn,
         'questions/${Uri.encodeComponent(id)}/answer',
-        body: {'selected_options': selectedOptions, 'answer_text': answerText},
+        body: {
+          'selected_options': selectedOptions,
+          'answer_text': answerText.trim(),
+        },
       );
-      questions = questions.where((q) => q.id != id).toList();
+      if (_disposed || connection != conn) return;
+      _answers[id]?['status'] = 'queued';
+      _resolveCard(id, item);
+      _answerStart = DateTime.now();
+      _answerTimer?.cancel();
+      unawaited(_followAnswers(conn));
+    } catch (e) {
+      if (_disposed || connection != conn) return;
+      _answers.remove(id);
       _notify();
       unawaited(sync());
-    } on ApiError catch (e) {
-      if (e.status == 409) {
-        questions = questions.where((q) => q.id != id).toList();
-        _notify();
+      if (e is ApiError && e.status == 409) {
         throw StateError(language.value.text('该提问已在其他设备处理'));
       }
-      if (e.status == 400) {
+      if (e is ApiError && e.status == 400) {
         throw StateError(language.value.text('请至少选择一个选项或填写回答内容'));
       }
       rethrow;
     }
   }
 
+  void _resolveCard(String id, Json item) {
+    questions = questions.where((q) => q.id != id).toList();
+    _serverMessages = [
+      for (final row in _serverMessages)
+        if (row['question']?['id'] == id) {...row, 'question': item} else row,
+    ];
+    _notify();
+  }
+
+  Future<void> _followAnswers(Connection conn) async {
+    if (_disposed || connection != conn || !_foreground) return;
+    try {
+      await _readDialogue(conn);
+    } on Exception {
+      // Transient network failures are retried by the normal sync as well.
+    }
+    if (_disposed || connection != conn || !_foreground) return;
+    final seconds = DateTime.now().difference(_answerStart!).inSeconds;
+    if (seconds >= 30) {
+      _answers.removeWhere((_, row) => row['status'] == 'queued');
+      _notify();
+      return;
+    }
+    if (_answers.isEmpty &&
+        !_serverMessages.any(
+          (row) =>
+              row['answer_to'] != null &&
+              const {'running', 'queued'}.contains(row['status']),
+        )) {
+      return;
+    }
+    _answerTimer?.cancel();
+    _answerTimer = Timer(
+      Duration(milliseconds: seconds < 8 ? 450 : 1100),
+      () => _followAnswers(conn),
+    );
+  }
+
   Future<void> dismissQuestion(String id) async {
     final conn = connection;
     if (conn == null) throw StateError(language.value.text('请先连接设备'));
     try {
-      await api.request(
+      final item = await api.request(
         conn,
         'questions/${Uri.encodeComponent(id)}/dismiss',
         body: const {},
       );
-      questions = questions.where((q) => q.id != id).toList();
-      _notify();
+      if (_disposed || connection != conn) return;
+      _resolveCard(id, item);
       unawaited(sync());
     } on ApiError catch (e) {
-      if (e.status == 409) {
+      if (e.status == 409 && !_disposed && connection == conn) {
+        unawaited(sync());
         questions = questions.where((q) => q.id != id).toList();
         _notify();
         throw StateError(language.value.text('该提问已在其他设备处理'));
@@ -557,9 +628,28 @@ class MobileSession extends ChangeNotifier {
     );
   }
 
+  Future<void> _readDialogue(Connection conn) async {
+    final read = _readingDialogue ??= _history.read(api, conn);
+    try {
+      final rows = await read;
+      if (_disposed ||
+          connection != conn ||
+          !identical(_readingDialogue, read)) {
+        return;
+      }
+      for (final row in rows) {
+        _answers.remove(row['answer_to']);
+      }
+      _serverMessages = rows;
+      _notify();
+    } finally {
+      if (identical(_readingDialogue, read)) _readingDialogue = null;
+    }
+  }
+
   Future<void> _refreshChat(Connection conn) async {
-    final rows = await _history.read(api, conn);
-    _serverMessages = rows;
+    await _readDialogue(conn);
+    final rows = _serverMessages;
     if (_outgoing.isEmpty) return;
     final eventIds = {for (final row in rows) row['id']};
     final accepted = {
@@ -919,6 +1009,7 @@ class MobileSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _answerTimer?.cancel();
     signals.onLocationReady(null);
     screenshots.onChange(null);
     _timer?.cancel();

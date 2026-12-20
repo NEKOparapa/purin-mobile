@@ -158,6 +158,7 @@ class _QuestionCardState extends State<_QuestionCard> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final atmo = AppAtmosphere.of(context);
+    final resolved = widget.item.status != 'pending';
     final showCustom = widget.item.allowCustom || widget.item.options.isEmpty;
 
     return GlassCard(
@@ -181,7 +182,11 @@ class _QuestionCardState extends State<_QuestionCard> {
               ),
               const SizedBox(width: 7),
               Text(
-                widget.item.multiSelect
+                resolved
+                    ? context.tr(
+                        widget.item.status == 'answered' ? '已回答' : '已忽略',
+                      )
+                    : widget.item.multiSelect
                     ? context.tr('待回答 · 可多选')
                     : context.tr('待回答'),
                 style: TextStyle(
@@ -215,11 +220,12 @@ class _QuestionCardState extends State<_QuestionCard> {
                 ),
                 const SizedBox(width: 4),
               ],
-              _MiniIconTap(
-                tooltip: context.tr('忽略提问'),
-                icon: Icons.close_rounded,
-                onTap: _submitting ? null : _dismiss,
-              ),
+              if (!resolved)
+                _MiniIconTap(
+                  tooltip: context.tr('忽略提问'),
+                  icon: Icons.close_rounded,
+                  onTap: _submitting ? null : _dismiss,
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -257,87 +263,93 @@ class _QuestionCardState extends State<_QuestionCard> {
                 for (final option in widget.item.options)
                   ApplePillChip(
                     label: option,
-                    selected: _selected.contains(option),
-                    onTap: _submitting ? null : () => _toggleOption(option),
+                    selected: resolved
+                        ? widget.item.selectedOptions.contains(option)
+                        : _selected.contains(option),
+                    onTap: resolved || _submitting
+                        ? null
+                        : () => _toggleOption(option),
                   ),
               ],
             ),
           ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (showCustom)
-                Expanded(
-                  child: TextField(
-                    controller: _input,
-                    enabled: !_submitting,
-                    minLines: 1,
-                    maxLines: 2,
-                    textInputAction: TextInputAction.send,
-                    onChanged: (_) => setState(() => _error = null),
-                    onSubmitted: (_) => _submit(),
-                    style: const TextStyle(fontSize: 14),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: widget.item.options.isNotEmpty
-                          ? context.tr('补充说明（可选）')
-                          : context.tr('输入你的回答…'),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide(
-                          color: colors.primary.withValues(alpha: 0.4),
-                          width: 1,
+          if (!resolved) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (showCustom)
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      enabled: !_submitting,
+                      minLines: 1,
+                      maxLines: 2,
+                      textInputAction: TextInputAction.send,
+                      onChanged: (_) => setState(() => _error = null),
+                      onSubmitted: (_) => _submit(),
+                      style: const TextStyle(fontSize: 14),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: widget.item.options.isNotEmpty
+                            ? context.tr('补充说明（可选）')
+                            : context.tr('输入你的回答…'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide(
+                            color: colors.primary.withValues(alpha: 0.4),
+                            width: 1,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                )
-              else
-                Expanded(
-                  child: Text(
-                    context.tr('选择上方选项后提交'),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: colors.onSurfaceVariant,
+                  )
+                else
+                  Expanded(
+                    child: Text(
+                      context.tr('选择上方选项后提交'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
+                  ),
+                const SizedBox(width: 8),
+                ValueListenableBuilder(
+                  valueListenable: _input,
+                  builder: (context, _, _) => FilledButton(
+                    onPressed: _canSubmit ? _submit : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(64, 38),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: _submitting
+                        ? const CupertinoActivityIndicator(radius: 8)
+                        : Text(context.tr('提交')),
                   ),
                 ),
-              const SizedBox(width: 8),
-              ValueListenableBuilder(
-                valueListenable: _input,
-                builder: (context, _, _) => FilledButton(
-                  onPressed: _canSubmit ? _submit : null,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(64, 38),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  child: _submitting
-                      ? const CupertinoActivityIndicator(radius: 8)
-                      : Text(context.tr('提交')),
-                ),
-              ),
-            ],
-          ),
-          if (_error != null) ...[
+              ],
+            ),
+          ],
+          if (!resolved && _error != null) ...[
             const SizedBox(height: 6),
             Text(_error!, style: TextStyle(fontSize: 12, color: colors.error)),
           ],

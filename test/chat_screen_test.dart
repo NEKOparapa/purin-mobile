@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:purin_mobile/data/agent_api.dart';
+import 'package:purin_mobile/data/chat_history.dart';
 import 'package:purin_mobile/data/mobile_session.dart';
 import 'package:purin_mobile/data/mobile_store.dart';
 import 'package:purin_mobile/screens/chat_screen.dart';
@@ -22,6 +23,7 @@ class _Session extends MobileSession {
 
   @override
   final List<Json> messages = [];
+  void refreshForTest() => notifyListeners();
   @override
   bool chatHistoryLoaded = false;
 
@@ -117,7 +119,130 @@ class _IslandApi extends AgentApi {
   }
 }
 
+class _PagedQuestions extends AgentApi {
+  bool answered = false;
+  @override
+  Future<Json> request(Connection connection, String path, {Json? body}) async {
+    if (path.endsWith('cursor=older')) {
+      return {
+        'items': [
+          {
+            'id': 'q',
+            'role': 'assistant',
+            'text': 'Q',
+            'question': {'status': answered ? 'answered' : 'pending'},
+          },
+        ],
+        'next_cursor': null,
+      };
+    }
+    return {
+      'items': [
+        {'id': 'a', 'role': 'user', 'text': 'A'},
+      ],
+      'question_revision': answered ? 1 : 0,
+      'next_cursor': 'older',
+    };
+  }
+}
+
+class _AnswerApi extends AgentApi {
+  final posted = Completer<Json>();
+  final item = <String, dynamic>{
+    'id': 'q1',
+    'title': '串口',
+    'question': '解决了吗？',
+    'status': 'answered',
+    'options': ['没有', '解决了'],
+    'selected_options': ['没有'],
+  };
+  int refreshes = 0;
+  @override
+  Future<Json> request(Connection connection, String path, {Json? body}) async {
+    if (path == 'questions/q1/answer') {
+      expect(body, {
+        'selected_options': ['没有'],
+        'answer_text': '换了线',
+      });
+      return posted.future;
+    }
+    expectSync(path, 'history?view=dialogue&limit=100');
+    refreshes++;
+    return {
+      'items': [
+        if (refreshes > 1) {'id': 'out', 'text': '收到', 'role': 'assistant'},
+        {
+          'id': 'evt',
+          'role': 'user',
+          'text': '没有\n换了线',
+          'answer_to': 'q1',
+          'answer_status': refreshes > 1 ? 'completed' : 'running',
+        },
+        {'id': 'q1', 'role': 'assistant', 'question': item, 'text': '解决了吗？'},
+      ],
+      'next_cursor': null,
+    };
+  }
+}
+
 void main() {
+  test('手机同步另一台设备处理过的旧页提问', () async {
+    final api = _PagedQuestions();
+    final history = ChatHistory();
+    final conn = Connection('http://localhost', 'phone', 'test');
+    expect(
+      (await history.read(api, conn)).first['question']['status'],
+      'pending',
+    );
+    api.answered = true;
+    expect(
+      (await history.read(api, conn)).first['question']['status'],
+      'answered',
+    );
+  });
+  testWidgets('提问回答即时显示并合并到聊天，收到回复后停止快速刷新', (tester) async {
+    final api = _AnswerApi();
+    final session = MobileSession(DeviceStore(), api)
+      ..ready = true
+      ..installation = 'test'
+      ..connection = Connection('http://localhost', 'phone', 'test');
+    addTearDown(session.dispose);
+    final submission = session.answerQuestion(
+      'q1',
+      selectedOptions: ['没有'],
+      answerText: '换了线',
+    );
+    expect(session.messages.single['text'], '没有\n换了线');
+    expect(session.messages.single['status'], 'sending');
+    api.posted.complete(api.item);
+    await submission;
+    await tester.pump();
+    expect(session.messages.length, 2);
+    expect(session.messages.last['status'], 'running');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(api.refreshes, 2);
+    await tester.pump();
+    expect(session.messages.map((m) => m['text']), ['解决了吗？', '没有\n换了线', '收到']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(api.refreshes, 2);
+  });
+
+  testWidgets('已回答的卡片保留原问题和选项，不再允许提交', (tester) async {
+    final session = await _openChat(tester);
+    session.messages.add({
+      'id': 'q1',
+      'role': 'assistant',
+      'text': '解决了吗？',
+      'question': _AnswerApi().item,
+    });
+    session.chatHistoryLoaded = true;
+    session.refreshForTest();
+    await tester.pump();
+    expect(find.text('已回答'), findsOneWidget);
+    expect(find.text('解决了吗？'), findsOneWidget);
+    expect(find.text('提交'), findsNothing);
+  });
+
   testWidgets(
     'Android 系统胶囊沿用同一会话更新今日摘要，点系统卡片恢复聊天并清理通知',
     (tester) async {

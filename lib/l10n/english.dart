@@ -460,6 +460,8 @@ const englishMessages = <String, String>{
   '今日通知与安排': 'Today\'s notifications and events',
   '重新读取': 'Reload',
   '待回答 · 可多选': 'Awaiting answer · Select multiple',
+  '已回答': 'Answered',
+  '已忽略': 'Dismissed',
   '待回答': 'Awaiting answer',
   '上一条': 'Previous',
   '下一条': 'Next',
