@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../data/for_you.dart';
 import '../l10n/app_language.dart';
 import '../widgets/markdown_content.dart';
+import '../widgets/material_annotations.dart';
 import '../widgets/shared.dart';
 
 enum _View { all, materials, focuses }
@@ -17,12 +18,14 @@ class ForYouScreen extends StatefulWidget {
     required this.connected,
     required this.onSettings,
     required this.bring,
+    required this.attach,
   });
 
   final ForYouFeed feed;
   final bool connected;
   final VoidCallback onSettings;
   final ValueChanged<String> bring;
+  final void Function(SupportMaterial, String) attach;
 
   @override
   State<ForYouScreen> createState() => _ForYouScreenState();
@@ -35,6 +38,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
   final _searchFocus = FocusNode();
   bool searching = false;
   String? selected, content;
+  String _quote = '';
   int request = 0;
   int? openedVersion;
   ForYouFeed get feed => widget.feed;
@@ -96,6 +100,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
     final ticket = ++request;
     setState(() {
       selected = m.id;
+      _quote = '';
       openedVersion = m.version;
       content = null;
       failed = false;
@@ -130,7 +135,14 @@ class _ForYouScreenState extends State<ForYouScreen> {
   ).format(time);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: feed, builder: (context, _) => _page());
+
+  Widget _page() {
+    final files = feed.materials.where((m) => m.archived == archived).toList();
+    final file = files.where((m) => m.id == selected).firstOrNull;
+    final focus = feed.focuses.where((f) => f.id == selected).firstOrNull;
+    final detail = file != null || focus != null;
     final safeTop = MediaQuery.paddingOf(context).top;
     final toolbarHeight =
         kToolbarHeight +
@@ -138,170 +150,161 @@ class _ForYouScreenState extends State<ForYouScreen> {
           0,
           double.infinity,
         );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: _content(safeTop + toolbarHeight + FadingPageHeader.feather),
-          ),
-        ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: FadingPageHeader(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(8, safeTop, 8, 0),
-              child: SizedBox(
-                height: toolbarHeight,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                      label: Text(context.tr('对话')),
-                    ),
-                    if (archived)
-                      TextButton.icon(
-                        onPressed: () => _back(toggleArchive: true),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(
-                            context,
-                          ).colorScheme.onSurface,
-                        ),
-                        icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                        label: Text(context.tr('返回')),
-                      )
-                    else
-                      IconButton(
-                        onPressed: () => _back(toggleArchive: true),
-                        tooltip: context.tr('归档'),
-                        icon: const Icon(Icons.archive_outlined),
-                        iconSize: 18,
-                        color: Theme.of(context).colorScheme.onSurface,
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+    final topInset = safeTop + toolbarHeight;
+    return PopScope(
+      canPop: !detail && !archived,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back(toggleArchive: !detail && archived);
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: detail
+                  ? _detail(file, focus, topInset)
+                  : _list(files, topInset),
             ),
           ),
-        ),
-      ],
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: _header(safeTop, toolbarHeight, detail),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _content(double topInset) => ListenableBuilder(
-    listenable: feed,
-    builder: (context, _) {
-      final files = feed.materials
-          .where((m) => m.archived == archived)
-          .toList();
-      final file = files.where((m) => m.id == selected).firstOrNull;
-      final focus = feed.focuses.where((f) => f.id == selected).firstOrNull;
-      if (file != null || focus != null) {
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped) _back();
-          },
-          child: _detail(file, focus, topInset),
-        );
-      }
-      final colors = Theme.of(context).colorScheme;
-      final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
-      final query = _search.text.trim().toLowerCase();
-      bool matches(String field) => field.toLowerCase().contains(query);
-      final papers = [
-        if (archived || view != _View.focuses)
-          for (final (index, m) in files.indexed)
-            if (matches(m.name) || matches(m.summary)) (index, m),
-      ];
-      final work = [
-        if (!archived && view != _View.materials)
-          for (final (index, f) in feed.focuses.indexed)
-            if (matches(f.goal) || matches(f.next)) (index, f),
-      ];
-      final empty = query.isNotEmpty
-          ? '没有匹配的内容'
-          : archived
-          ? '还没有归档的资料。'
-          : switch (view) {
-              _View.all => '资料和跟进事项会出现在这里。',
-              _View.materials => '准备好的资料会出现在这里。',
-              _View.focuses => '暂时没有跟进中的事项。',
-            };
-      return Padding(
-        padding: EdgeInsets.only(top: topInset - FadingPageHeader.feather + 4),
-        child: Column(
-          children: [
-            _bar(files.length),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: feed.refresh,
-                child: ListView(
-                  key: PageStorageKey('support-$archived-$view-$searching'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-                  children: [
-                    if (!widget.connected)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed: widget.onSettings,
-                          child: Text(context.tr('打开连接设置')),
+  Widget _header(double safeTop, double toolbarHeight, bool detail) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    const target = BoxConstraints(minWidth: 48, minHeight: 48);
+    final backLabel = detail
+        ? '返回列表'
+        : archived
+        ? '返回为你'
+        : '返回对话';
+    return FadingPageHeader(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(8, safeTop, 8, 0),
+        child: SizedBox(
+          height: toolbarHeight,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                onPressed: () => Navigator.maybePop(context),
+                tooltip: context.tr(backLabel),
+                icon: const Icon(Icons.chevron_left_rounded),
+                color: color,
+                constraints: target,
+              ),
+              if (!archived && !detail)
+                IconButton(
+                  onPressed: () => _back(toggleArchive: true),
+                  tooltip: context.tr('归档'),
+                  icon: const Icon(Icons.archive_outlined),
+                  iconSize: 18,
+                  color: color,
+                  constraints: target,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _list(List<SupportMaterial> files, double topInset) {
+    final colors = Theme.of(context).colorScheme;
+    final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
+    final query = _search.text.trim().toLowerCase();
+    bool matches(String field) => field.toLowerCase().contains(query);
+    final papers = [
+      if (archived || view != _View.focuses)
+        for (final (index, m) in files.indexed)
+          if (matches(m.name) || matches(m.summary)) (index, m),
+    ];
+    final work = [
+      if (!archived && view != _View.materials)
+        for (final (index, f) in feed.focuses.indexed)
+          if (matches(f.goal) || matches(f.next)) (index, f),
+    ];
+    final empty = query.isNotEmpty
+        ? '没有匹配的内容'
+        : archived
+        ? '还没有归档的资料。'
+        : switch (view) {
+            _View.all => '资料和跟进事项会出现在这里。',
+            _View.materials => '准备好的资料会出现在这里。',
+            _View.focuses => '暂时没有跟进中的事项。',
+          };
+    return Padding(
+      padding: EdgeInsets.only(top: topInset + 4),
+      child: Column(
+        children: [
+          _bar(files.length),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: feed.refresh,
+              child: ListView(
+                key: PageStorageKey('support-$archived-$view-$searching'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+                children: [
+                  if (!widget.connected)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: widget.onSettings,
+                        child: Text(context.tr('打开连接设置')),
+                      ),
+                    )
+                  else ...[
+                    if (feed.failed)
+                      TextButton(
+                        onPressed: feed.refresh,
+                        child: Text(context.tr('读取失败，点击重试')),
+                      ),
+                    if (!feed.loaded && !feed.failed)
+                      Text(context.tr('正在读取…'), style: muted),
+                    if (feed.loaded) ...[
+                      if (papers.isEmpty && work.isEmpty)
+                        Text(context.tr(empty), style: muted),
+                      for (final (index, item) in papers)
+                        _row(
+                          item.title,
+                          item.summary,
+                          index,
+                          () => _open(item),
+                          time: _time(item.created),
+                          unread: !item.read,
                         ),
-                      )
-                    else ...[
-                      if (feed.failed)
-                        TextButton(
-                          onPressed: feed.refresh,
-                          child: Text(context.tr('读取失败，点击重试')),
+                      if (work.isNotEmpty && view == _View.all)
+                        _heading(context.tr('正在跟进'), first: papers.isEmpty),
+                      for (final (index, item) in work)
+                        _row(
+                          item.goal,
+                          item.paused || !item.standalone && !feed.enabled
+                              ? context.tr('已暂停')
+                              : item.next,
+                          index,
+                          () => setState(() => selected = item.id),
                         ),
-                      if (!feed.loaded && !feed.failed)
-                        Text(context.tr('正在读取…'), style: muted),
-                      if (feed.loaded) ...[
-                        if (papers.isEmpty && work.isEmpty)
-                          Text(context.tr(empty), style: muted),
-                        for (final (index, item) in papers)
-                          _row(
-                            item.title,
-                            item.summary,
-                            index,
-                            () => _open(item),
-                            time: _time(item.created),
-                            unread: !item.read,
-                          ),
-                        if (work.isNotEmpty && view == _View.all)
-                          _heading(context.tr('正在跟进'), first: papers.isEmpty),
-                        for (final (index, item) in work)
-                          _row(
-                            item.goal,
-                            item.paused || !item.standalone && !feed.enabled
-                                ? context.tr('已暂停')
-                                : item.next,
-                            index,
-                            () => setState(() => selected = item.id),
-                          ),
-                      ],
                     ],
                   ],
-                ),
+                ],
               ),
             ),
-          ],
-        ),
-      );
-    },
-  );
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _bar(int count) {
     final gap = context.appLanguage == AppLanguage.english ? 12.0 : 20.0;
@@ -606,19 +609,19 @@ class _ForYouScreenState extends State<ForYouScreen> {
     final colors = Theme.of(context).colorScheme;
     final paused = focus?.paused ?? false;
     final enabled = feed.enabled || focus?.standalone == true;
+    final actionStyle = file == null
+        ? null
+        : const ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size(48, 46)),
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 10),
+            ),
+          );
     return Padding(
       padding: EdgeInsets.fromLTRB(20, topInset, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _back,
-              icon: const Icon(Icons.arrow_back_rounded, size: 18),
-              label: Text(context.tr(archived ? '已归档' : '为你')),
-            ),
-          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -651,30 +654,55 @@ class _ForYouScreenState extends State<ForYouScreen> {
                     child: Text(context.tr('读取失败，点击重试')),
                   )
                 else if (markdown && body != null)
-                  MarkdownContent(body, article: true)
+                  MarkdownContent(
+                    body,
+                    article: true,
+                    onSelection: file == null
+                        ? null
+                        : (text) => _quote = text.trim(),
+                  )
                 else
                   SelectableText(
                     body ?? context.tr('正在读取…'),
+                    onSelectionChanged: (selection, _) {
+                      _quote = selection.isValid && body != null
+                          ? selection.textInside(body).trim()
+                          : '';
+                    },
                     style: const TextStyle(fontSize: 15.5, height: 1.85),
                   ),
               ],
             ),
           ),
           Wrap(
-            spacing: 10,
+            spacing: file == null ? 10 : 8,
             children: [
               FilledButton.icon(
-                onPressed: file != null && content == null
+                style: actionStyle,
+                onPressed: file == null
+                    ? () => widget.bring('$title\n${focus!.next}')
+                    : content == null || busy
                     ? null
-                    : () => widget.bring(
-                        file == null
-                            ? '$title\n${focus!.next}'
-                            : '《$title》\n$content',
-                      ),
+                    : () => widget.attach(file, content!),
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
                 label: Text(context.tr('带到对话')),
               ),
+              if (file != null)
+                OutlinedButton.icon(
+                  style: actionStyle,
+                  onPressed: content == null || busy
+                      ? null
+                      : () => showMaterialAnnotations(
+                          context,
+                          feed: feed,
+                          file: file,
+                          quote: _quote,
+                        ),
+                  icon: const Icon(Icons.edit_note_rounded, size: 18),
+                  label: Text(context.tr('批注')),
+                ),
               OutlinedButton.icon(
+                style: actionStyle,
                 onPressed: busy || focus != null && !enabled
                     ? null
                     : () => _toggle(file ?? focus!),

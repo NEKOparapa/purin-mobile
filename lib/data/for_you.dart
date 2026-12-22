@@ -27,6 +27,20 @@ class SupportMaterial {
   }
 }
 
+class MaterialAnnotation {
+  MaterialAnnotation.fromJson(Json data)
+    : id = data['id'] as String,
+      text = data['text'] as String,
+      quote = data['quote'] as String,
+      version = data['version'] as int,
+      materialVersion = data['material_version'] as int,
+      updated = DateTime.parse(data['updated_at'] as String).toLocal();
+
+  final String id, text, quote;
+  final int version, materialVersion;
+  final DateTime updated;
+}
+
 class SupportFocus {
   SupportFocus.fromJson(Json item)
     : id = item['id'] as String,
@@ -49,6 +63,7 @@ class ForYouFeed extends ChangeNotifier {
   bool loaded = false, failed = false, enabled = false;
   bool get unread => materials.any((item) => !item.read && !item.archived);
   Connection? _connection;
+  Object? get connectionKey => _connection;
   int _revision = 0;
   bool _disposed = false;
   DateTime? _lastRefresh;
@@ -120,6 +135,32 @@ class ForYouFeed extends ChangeNotifier {
     }
     notifyListeners();
     return content;
+  }
+
+  Future<List<MaterialAnnotation>> annotations(
+    SupportMaterial file, {
+    required Object? connectionKey,
+    Json? change,
+  }) async {
+    final conn = _connection;
+    if (_disposed ||
+        conn == null ||
+        conn != connectionKey ||
+        !materials.any((m) => m.id == file.id && m.version == file.version)) {
+      throw StateError('Material changed');
+    }
+    final result = await api.request(
+      conn,
+      'for-you/materials/${_id(file.id)}/annotations',
+      body: change == null ? null : {'change': change},
+    );
+    if (_disposed || conn != _connection) {
+      throw StateError('Connection changed');
+    }
+    return (result['annotations'] as List)
+        .cast<Json>()
+        .map(MaterialAnnotation.fromJson)
+        .toList();
   }
 
   Future<void> toggle(Object entry) async {

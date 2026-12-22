@@ -5,10 +5,16 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_language.dart';
 
 class MarkdownContent extends StatelessWidget {
-  const MarkdownContent(this.text, {super.key, this.article = false});
+  const MarkdownContent(
+    this.text, {
+    super.key,
+    this.article = false,
+    this.onSelection,
+  });
 
   final String text;
   final bool article;
+  final ValueChanged<String>? onSelection;
 
   static Uri? webLink(String? href) {
     if (href == null) return null;
@@ -51,6 +57,9 @@ class MarkdownContent extends StatelessWidget {
         body.copyWith(fontSize: size, fontWeight: FontWeight.w600, height: 1.4);
 
     return SelectionArea(
+      onSelectionChanged: onSelection == null
+          ? null
+          : (value) => onSelection!(value?.plainText ?? ''),
       child: MarkdownBody(
         data: text,
         softLineBreak: true,

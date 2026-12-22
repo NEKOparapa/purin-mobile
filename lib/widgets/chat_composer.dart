@@ -31,10 +31,88 @@ class ChatComposer extends StatefulWidget {
   final bool showConnect, active;
   final VoidCallback onSettings, onSent;
   @override
-  State<ChatComposer> createState() => _ChatComposerState();
+  State<ChatComposer> createState() => ChatComposerState();
 }
 
 enum _VoicePhase { idle, permission, recording, transcribing }
+
+class _MaterialPreview extends StatelessWidget {
+  const _MaterialPreview({required this.item, required this.onRemove});
+  final ChatAttachment item;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final material = item.material!;
+    return Container(
+      width: 226,
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.only(left: 9),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 39,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: .12),
+              border: Border(
+                left: BorderSide(
+                  width: 3,
+                  color: colors.primary.withValues(alpha: .15),
+                ),
+              ),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Icon(
+              Icons.description_outlined,
+              color: colors.primary,
+              size: 17,
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  material.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (MediaQuery.textScalerOf(context).scale(14) < 19)
+                  Text(
+                    material.summary.isEmpty ? item.name : material.summary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: context.tr('移除 {0}', [item.name]),
+            onPressed: onRemove,
+            icon: const Icon(Icons.close_rounded, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Measures the controls first so wrapping always uses the inline editor width.
 class _ComposerRow extends MultiChildRenderObjectWidget {
@@ -141,7 +219,7 @@ class _RenderComposerRow extends RenderBox
       defaultHitTestChildren(result, position: position);
 }
 
-class _ChatComposerState extends State<ChatComposer>
+class ChatComposerState extends State<ChatComposer>
     with WidgetsBindingObserver {
   final _attachments = <ChatAttachment>[];
   bool _picking = false;
@@ -150,6 +228,27 @@ class _ChatComposerState extends State<ChatComposer>
   _VoicePhase _phase = _VoicePhase.idle;
   String? _error, _uploadingName;
   bool get _busy => _picking || _upload != null || _voice != null;
+
+  void attachMaterial(ChatAttachment item) {
+    final index = _attachments.indexWhere(
+      (a) => a.material?.id == item.material!.id,
+    );
+    setState(() {
+      if (_busy) {
+        _error = context.tr('请等待附件处理完成后再试。');
+      } else if (index == -1 &&
+          _attachments.length >= ChatAttachment.maxCount) {
+        _error = context.tr('每条消息最多可添加 4 个附件');
+      } else {
+        _error = null;
+        if (index == -1) {
+          _attachments.add(item);
+        } else {
+          _attachments[index] = item;
+        }
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -384,13 +483,24 @@ class _ChatComposerState extends State<ChatComposer>
         children: [
           if (_attachments.isNotEmpty)
             SizedBox(
-              height: 44,
+              height: _attachments.any((a) => a.material != null) ? 64 : 44,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _attachments.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 5),
                 itemBuilder: (_, i) {
                   final item = _attachments[i];
+                  if (item.material != null) {
+                    return _MaterialPreview(
+                      item: item,
+                      onRemove: _busy
+                          ? null
+                          : () => setState(() {
+                              _attachments.remove(item);
+                              _error = null;
+                            }),
+                    );
+                  }
                   return InputChip(
                     avatar: item.jpeg == null
                         ? const Icon(Icons.insert_drive_file_outlined, size: 16)

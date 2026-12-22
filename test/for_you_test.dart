@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:purin_mobile/data/agent_api.dart';
@@ -35,7 +38,39 @@ class _NoticeSession extends MobileSession {
   ];
 }
 
+class _DraftSession extends MobileSession {
+  _DraftSession(AgentApi api) : super(DeviceStore(), api);
+  String? sent;
+  List<Json> files = [];
+
+  @override
+  Future<void> send(
+    String text, {
+    List<String> images = const [],
+    List<String> imageNames = const [],
+    List<Json> documents = const [],
+    Connection? expectedConnection,
+  }) async {
+    sent = text;
+    files = documents;
+  }
+}
+
 class _NoticeApi extends AgentApi {
+  final uploads = <String>[];
+  final notes = <Json>[];
+
+  @override
+  Future<Json> uploadChatFile(
+    Connection conn,
+    String name,
+    Uint8List bytes, {
+    Future<void>? cancel,
+  }) async {
+    uploads.add(utf8.decode(bytes));
+    return {'name': name, 'id': 'upload1'};
+  }
+
   bool read = false, archived = false, paused = false, seen = false;
   String? action;
   int revision = 1;
@@ -89,6 +124,29 @@ class _NoticeApi extends AgentApi {
       };
     }
     switch (path) {
+      case 'for-you/materials/a/annotations':
+        final change = body?['change'] as Json?;
+        switch (change?['action']) {
+          case 'add':
+            notes.add({
+              'id': 'note',
+              'text': change!['text'],
+              'quote': change['quote'],
+              'material_version': change['version'],
+              'version': 1,
+              'updated_at': '2026-01-01T08:00:00Z',
+            });
+          case 'edit':
+            expect(change!['annotation_id'], 'note');
+            expect(change['version'], 1);
+            notes.single['text'] = change['text'];
+            notes.single['version'] = 2;
+          case 'delete':
+            expect(change!['annotation_id'], 'note');
+            expect(change['version'], 2);
+            notes.clear();
+        }
+        return {'annotations': notes};
       case 'for-you/materials/a/read':
         seen = true;
         return {'content': revision == 1 ? '先对准镜头。' : '更新后的脚本。'};
@@ -204,7 +262,7 @@ void main() {
 
   testWidgets('资料归档、恢复和跟进操作独立于提醒，带到对话保留草稿', (tester) async {
     final api = _NoticeApi();
-    final session = MobileSession(DeviceStore(), api);
+    final session = _DraftSession(api)..ready = true;
     final conn = Connection('http://localhost', 'phone', 'test');
     session.connection = conn;
     session.forYou.connect(conn);
@@ -222,9 +280,20 @@ void main() {
     await tap('为你');
     expect(find.text('提交演示'), findsNothing);
     expect(tester.getCenter(find.byTooltip('归档')).dx, greaterThan(265));
+    final backPosition = tester.getCenter(find.byTooltip('返回对话'));
     await tap('演示脚本');
     expect(api.seen, isTrue);
+    expect(find.text('为你'), findsNothing);
+    final back = find.byTooltip('返回列表');
+    expect(tester.getCenter(back), backPosition);
+    final fileTop = tester.getTopLeft(find.textContaining('演示脚本.md')).dy;
+    expect(fileTop - tester.getBottomLeft(back).dy, inInclusiveRange(0, 24));
     expect(find.text('先对准镜头。'), findsOneWidget);
+    final bring = tester.getCenter(find.text('带到对话'));
+    final annotate = tester.getCenter(find.text('批注'));
+    expect(annotate.dx, greaterThan(bring.dx));
+    expect(annotate.dy, closeTo(bring.dy, 1));
+    expect(tester.getCenter(find.text('归档')).dy, closeTo(bring.dy, 1));
     api.revision++;
     await session.forYou.refresh();
     await tester.pumpAndSettle();
@@ -236,21 +305,107 @@ void main() {
     await tester.tap(find.byTooltip('归档'));
     await tester.pumpAndSettle();
     await tap('演示脚本');
+    expect(find.text('已归档'), findsNothing);
+    expect(find.text('批注'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回列表'));
+    await tester.pumpAndSettle();
+    expect(find.text('已归档'), findsOneWidget);
+    await tap('演示脚本');
     await tap('移回已备好');
-    await tap('返回');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tap('准备发布');
+    expect(find.text('批注'), findsNothing);
     await tap('暂停跟进');
     expect(api.paused, isTrue);
     await tap('恢复跟进');
     expect(api.paused, isFalse);
-    await tap('为你');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tap('演示脚本');
     await tap('带到对话');
+    final input = find.byType(TextField);
+    final remove = find.byTooltip('移除 演示脚本.md');
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TextField>(input).controller!.text, '原有草稿');
+    expect(find.text('更新后的脚本。'), findsNothing);
+    expect(find.text('三个镜头'), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '原有草稿\n\n《演示脚本》\n更新后的脚本。',
+      tester.getCenter(find.text('演示脚本')).dy,
+      lessThan(tester.getTopLeft(input).dy),
     );
     expect(session.messages, isEmpty);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('三个镜头'), findsNothing);
+    expect(tester.widget<TextField>(input).controller!.text, '原有草稿');
+    for (var i = 0; i < 2; i++) {
+      await tap('为你');
+      await tap('演示脚本');
+      await tap('带到对话');
+    }
+    expect(remove, findsOneWidget);
+    expect(api.uploads, isEmpty);
+    expect(session.sent, isNull);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 296);
+    await tester.enterText(input, '原有草稿，如何拍摄？');
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(input).dy, lessThan(720 - 296));
+    await tester.tap(find.byTooltip('发送消息'));
+    await tester.pumpAndSettle();
+    expect(api.uploads, ['更新后的脚本。']);
+    expect(session.sent, '原有草稿，如何拍摄？');
+    expect(session.files.single['name'], '演示脚本.md');
+    expect(remove, findsNothing);
+  });
+
+  testWidgets('资料批注可直接新增、重新打开、编辑和删除', (tester) async {
+    final api = _NoticeApi();
+    final session = MobileSession(DeviceStore(), api);
+    final conn = Connection('http://localhost', 'phone', 'test');
+    session.connection = conn;
+    session.forYou.connect(conn);
+    addTearDown(session.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: ChatScreen(session: session)));
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('为你'));
+    await tap(find.text('演示脚本'));
+    await tap(find.text('批注'));
+    await tester.enterText(find.byType(TextField).last, '补光');
+    await tester.pumpAndSettle();
+    await tap(find.text('保存批注'));
+    expect(api.notes.single['quote'], '');
+    expect(api.notes.single['material_version'], 1);
+    await tap(find.byTooltip('关闭'));
+    await tap(find.text('批注'));
+    expect(find.text('补光'), findsOneWidget);
+    await tap(find.byTooltip('编辑批注'));
+    await tester.enterText(find.byType(TextField).last, '加柔光灯');
+    await tester.pumpAndSettle();
+    await tap(find.text('保存批注'));
+    expect(find.text('加柔光灯'), findsOneWidget);
+    await tap(find.byTooltip('删除批注'));
+    await tap(find.text('删除'));
+    expect(api.notes, isEmpty);
+    expect(api.uploads, isEmpty);
+    expect(find.text('加柔光灯'), findsNothing);
+    await tap(find.byTooltip('关闭'));
+    await tester.longPress(find.text('先对准镜头。'));
+    await tester.pumpAndSettle();
+    await tap(find.text('批注'));
+    await tester.enterText(find.byType(TextField).last, '查一下对焦距离');
+    await tester.pumpAndSettle();
+    await tap(find.text('保存批注'));
+    expect(api.notes.single['quote'], isNotEmpty);
+    expect('先对准镜头。', contains(api.notes.single['quote']));
   });
 
   testWidgets('为你可分类、搜索摘要和下一步，返回列表保留筛选并且不误标已读', (tester) async {
@@ -292,7 +447,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(find.text('准备发布'));
     expect(find.text('暂停跟进'), findsOneWidget);
-    await tap(find.text('为你'));
+    expect(find.text('为你'), findsNothing);
+    await tap(find.byTooltip('返回列表'));
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       '清单',
@@ -301,7 +457,7 @@ void main() {
     await tap(find.byTooltip('归档'));
     expect(find.byTooltip('搜索归档资料'), findsOneWidget);
     expect(find.text('还没有归档的资料。'), findsOneWidget);
-    await tap(find.text('返回'));
+    await tap(find.byTooltip('返回为你'));
     expect(find.text('演示脚本'), findsNothing);
     await tap(find.text('为你'));
     expect(find.text('演示脚本'), findsOneWidget);

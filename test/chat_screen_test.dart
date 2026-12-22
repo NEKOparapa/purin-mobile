@@ -395,7 +395,7 @@ void main() {
       variant: TargetPlatformVariant.only(platform),
     );
   }
-  testWidgets('聊天右上角打开设置，为你右上角切换归档，返回后保留草稿', (tester) async {
+  testWidgets('为你和归档共用左上角返回图标，回到聊天后保留草稿', (tester) async {
     final session = await _openChat(tester, animate: true);
     session.add('assistant', '散步吗？');
     await tester.pump();
@@ -425,20 +425,23 @@ void main() {
     expect(find.text('归档'), findsNothing);
     expect(find.byIcon(Icons.archive_outlined), findsOneWidget);
     expect(find.byTooltip('归档'), findsOneWidget);
+    expect(find.text('对话'), findsNothing);
+    expect(find.byIcon(Icons.chevron_left_rounded), findsOneWidget);
     expect(
       tester.getCenter(find.byTooltip('归档')).dy,
-      closeTo(tester.getCenter(find.text('对话')).dy, 1),
+      closeTo(tester.getCenter(find.byTooltip('返回对话')).dy, 1),
     );
     await tester.tap(find.byTooltip('归档'));
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(680, 360);
     await tester.pumpAndSettle();
-    expect(find.text('返回'), findsOneWidget);
+    expect(find.text('返回'), findsNothing);
+    expect(find.byTooltip('返回对话'), findsNothing);
     expect(find.byType(Settings2Icon), findsNothing);
-    await tester.tap(find.text('返回'));
+    await tester.tap(find.byTooltip('返回为你'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('归档'), findsOneWidget);
-    await tester.tap(find.text('对话'));
+    await tester.tap(find.byTooltip('返回对话'));
     await tester.pumpAndSettle();
     expect(find.byType(Settings2Icon), findsOneWidget);
     expect(tester.widget<TextField>(editor).controller!.text, '周末');
@@ -580,7 +583,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('归档'), findsOneWidget);
     expect(find.text('打开连接设置'), findsOneWidget);
-    await tester.tap(find.text('对话'));
+    await tester.tap(find.byTooltip('返回对话'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(field).controller,
@@ -633,6 +636,27 @@ void main() {
     await tester.tap(find.text('记忆'));
     await tester.pumpAndSettle();
     expect(find.text('示例记忆'), findsOneWidget);
+  });
+
+  testWidgets('发送和等待时不显示用户消息状态，未送达时仍提供重试', (tester) async {
+    final session = await _openChat(tester);
+    session.add('user', '测试消息', status: 'sending');
+    for (final status in ['sending', 'queued', 'running']) {
+      session.messages.last['status'] = status;
+      session.refreshForTest();
+      await tester.pump();
+      expect(find.text('测试消息'), findsOneWidget);
+      expect(find.text('正在发送'), findsNothing);
+      expect(find.text('已排队'), findsNothing);
+      expect(find.text('处理中'), findsNothing);
+      expect(find.byType(AssistantThinkingBubble), findsOneWidget);
+    }
+    session.messages.last['status'] = 'unsent';
+    session.refreshForTest();
+    await tester.pump();
+    expect(find.byType(AssistantThinkingBubble), findsNothing);
+    expect(find.text('未确认送达'), findsOneWidget);
+    expect(find.text('重试发送'), findsOneWidget);
   });
 
   testWidgets('新回复触发发言并保留对话历史', (tester) async {

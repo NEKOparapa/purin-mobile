@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
@@ -10,9 +11,19 @@ import 'agent_api.dart';
 import '../l10n/app_language.dart';
 
 class ChatAttachment {
-  ChatAttachment._(this.name, this.file, this.jpeg);
+  ChatAttachment._(this.name, this.file, this.jpeg) : material = null;
+  ChatAttachment.material({
+    required String id,
+    required this.name,
+    required String title,
+    required String summary,
+    required String content,
+  }) : file = null,
+       jpeg = null,
+       material = (id: id, title: title, summary: summary, content: content);
   final String name;
-  final File file;
+  final File? file;
+  final ({String id, String title, String summary, String content})? material;
   final Uint8List? jpeg;
   Json? uploaded;
   static const maxCount = 4;
@@ -42,7 +53,10 @@ class ChatAttachment {
     ];
   }
 
-  Future<Uint8List> read() => _read(name, file);
+  Future<Uint8List> read() async {
+    if (material case final item?) return utf8.encode(item.content);
+    return _read(name, file!);
+  }
 
   static Future<Uint8List> _read(String name, File file) async {
     final bytes = BytesBuilder(copy: false);

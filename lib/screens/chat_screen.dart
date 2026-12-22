@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import '../l10n/app_language.dart';
 import '../data/agent_api.dart';
+import '../data/chat_attachment.dart';
 import '../data/device_inbox.dart';
 import '../data/island_activity.dart';
 import '../data/mobile_session.dart';
@@ -33,6 +34,7 @@ class _ChatScreenState extends State<ChatScreen> {
   PageRoute<void>? _forYouRoute;
   ({String id, Connection? connection})? _systemFold;
   final _cardKey = GlobalKey();
+  final _composer = GlobalKey<ChatComposerState>();
   String? _targetId;
   final _input = TextEditingController();
   final _focus = FocusNode();
@@ -191,6 +193,24 @@ class _ChatScreenState extends State<ChatScreen> {
                 feed: session.forYou,
                 connected: session.connection != null,
                 onSettings: _settings,
+                attach: (file, content) {
+                  final composer = _composer.currentState;
+                  if (composer == null ||
+                      composer.widget.connection != session.connection) {
+                    return;
+                  }
+                  composer.attachMaterial(
+                    ChatAttachment.material(
+                      id: file.id,
+                      name: file.name,
+                      title: file.title,
+                      summary: file.summary,
+                      content: content,
+                    ),
+                  );
+                  Navigator.of(context).pop();
+                  _focus.requestFocus();
+                },
                 bring: (text) {
                   final old = _input.text;
                   Navigator.of(context).pop();
@@ -503,6 +523,7 @@ class _ChatScreenState extends State<ChatScreen> {
           key: const ValueKey('composer'),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: ChatComposer(
+            key: _composer,
             input: _input,
             focusNode: _focus,
             session: session,
@@ -836,15 +857,13 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final user = entry['role'] == 'user';
-    final status = {
-      'sending': context.tr('正在发送'),
-      'unsent': context.tr('未确认送达'),
-      'queued': context.tr('已排队'),
-      'running': context.tr('处理中'),
-      'failed': context.tr('处理失败'),
-      'interrupted': context.tr('已中断'),
-      'missing': context.tr('任务不存在'),
-    }[entry['status']];
+    final errorLabel = switch (entry['status']) {
+      'unsent' => context.tr('未确认送达'),
+      'failed' => context.tr('处理失败'),
+      'interrupted' => context.tr('已中断'),
+      'missing' => context.tr('任务不存在'),
+      _ => null,
+    };
 
     final text = entry['text'] as String;
 
@@ -917,14 +936,14 @@ class _Message extends StatelessWidget {
                   ),
                 ),
               ),
-              if (user && status != null)
+              if (user && errorLabel != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 5, right: 6),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        status,
+                        errorLabel,
                         style: TextStyle(
                           fontSize: 11.5,
                           color: colors.onSurfaceVariant,
