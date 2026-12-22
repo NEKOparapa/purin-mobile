@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: python3 -m pip install PyYAML==6.0.3
+      - run: python3 -m pip install --retries 5 PyYAML==6.0.3
       - name: Validate version
         id: version
         run: |
@@ -40,13 +40,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.6
           channel: stable
           cache: true
-      - run: flutter pub get
-      - run: flutter test
+      - run: bash .github/scripts/retry-download.sh flutter pub get
+      - run: flutter test --no-pub
       - name: Build signed release APK
         if: env.RELEASE_TAG != ''
         env:
@@ -66,10 +67,10 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64
           keytool -exportcert -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD \
             -alias "$ANDROID_KEY_ALIAS" | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-signer"
-          flutter build apk --release
+          bash .github/scripts/retry-download.sh flutter build apk --release --no-pub
       - name: Build manual preview
         if: env.RELEASE_TAG == ''
-        run: flutter build apk --debug
+        run: bash .github/scripts/retry-download.sh flutter build apk --debug --no-pub
       - name: Verify the installable APK and create the update manifest
         run: |
           dir=build/release-assets
@@ -152,7 +153,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: python3 -m pip install PyYAML==6.0.3
+      - run: python3 -m pip install --retries 5 PyYAML==6.0.3
       - uses: actions/download-artifact@v8
         with:
           name: android-release
