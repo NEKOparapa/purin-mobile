@@ -193,7 +193,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 feed: session.forYou,
                 connected: session.connection != null,
                 onSettings: _settings,
-                attach: (file, content) {
+                attach: (file, content, count) {
                   final composer = _composer.currentState;
                   if (composer == null ||
                       composer.widget.connection != session.connection) {
@@ -202,6 +202,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   composer.attachMaterial(
                     ChatAttachment.material(
                       id: file.id,
+                      version: file.version,
+                      count: count,
                       name: file.name,
                       title: file.title,
                       summary: file.summary,

@@ -20,6 +20,7 @@ internal class NoticeActions(private val activity: MainActivity, val channel: Me
 
     private var permission: MethodChannel.Result? = null
     private var download: Download? = null
+    private var export: Pair<File, MethodChannel.Result>? = null
 
     private data class Download(
         val url: URL,
@@ -110,8 +111,23 @@ internal class NoticeActions(private val activity: MainActivity, val channel: Me
                         )
                     } else result.success(null)
                 }
+                "exportAttachment" -> {
+                    check(download == null && export == null) { "请等待当前文件保存完成" }
+                    val file = File(call.arguments as String).canonicalFile
+                    val root = File(activity.cacheDir, "purin-materials").canonicalFile
+                    require(file.isFile && file.parentFile?.parentFile == root)
+                    val mime = android.webkit.MimeTypeMap.getSingleton()
+                        .getMimeTypeFromExtension(file.extension.lowercase())
+                        ?: "application/octet-stream"
+                    val chooser = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(mime)
+                        .putExtra(Intent.EXTRA_TITLE, file.name)
+                    activity.startActivityForResult(chooser, FILE)
+                    export = file to result
+                }
                 "saveAttachment" -> {
-                    check(download == null) { "请等待当前文件保存完成" }
+                    check(download == null && export == null) { "请等待当前文件保存完成" }
                     val size = call.argument<Number>("size")!!.toLong()
                     require(size in 0..8L * 1024 * 1024) { "附件大小超出限制" }
                     val url = URL(call.argument<String>("url")!!)
@@ -176,6 +192,27 @@ internal class NoticeActions(private val activity: MainActivity, val channel: Me
     }
 
     fun fileResult(resultCode: Int, data: Intent?) {
+        export?.let { (source, reply) ->
+            val output = data?.data
+            if (resultCode != Activity.RESULT_OK || output == null || output.scheme != "content") {
+                export = null
+                reply.success(false)
+                return
+            }
+            Thread {
+                val saved = runCatching {
+                    val out = activity.contentResolver.openOutputStream(output, "wt")
+                        ?: error("无法写入选择的位置")
+                    out.use { dest -> source.inputStream().use { it.copyTo(dest) } }
+                }
+                activity.runOnUiThread {
+                    export = null
+                    if (saved.isSuccess) reply.success(true)
+                    else reply.error("save", "保存失败", null)
+                }
+            }.start()
+            return
+        }
         val pending = download ?: return
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {

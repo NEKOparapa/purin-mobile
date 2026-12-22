@@ -340,6 +340,29 @@ class AgentApi {
     );
   }
 
+  Future<Json> materialDocument(
+    Connection conn,
+    String key,
+    int version,
+    String name,
+  ) async {
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(key)) {
+      throw const FormatException();
+    }
+    final doc = await request(
+      conn,
+      'for-you/materials/$key/chat-file',
+      body: {'version': version},
+    );
+    final id = doc['id'];
+    if (id is! String ||
+        !RegExp(r'^doc_[a-f0-9]{64}$').hasMatch(id) ||
+        doc['name'] != name) {
+      throw const FormatException('文件回执无效，请重试');
+    }
+    return {'name': name, 'id': id};
+  }
+
   Future<Json> uploadChatFile(
     Connection conn,
     String name,

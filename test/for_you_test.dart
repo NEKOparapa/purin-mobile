@@ -57,6 +57,8 @@ class _DraftSession extends MobileSession {
 }
 
 class _NoticeApi extends AgentApi {
+  final files = <Json>[];
+  int? linked;
   final uploads = <String>[];
   final notes = <Json>[];
 
@@ -149,7 +151,14 @@ class _NoticeApi extends AgentApi {
         return {'annotations': notes};
       case 'for-you/materials/a/read':
         seen = true;
-        return {'content': revision == 1 ? '先对准镜头。' : '更新后的脚本。'};
+        return {
+          'content': revision == 1 ? '先对准镜头。' : '更新后的脚本。',
+          'attachments': files,
+          'version': revision,
+        };
+      case 'for-you/materials/a/chat-file':
+        linked = body!['version'] as int;
+        return {'name': '演示脚本.md', 'id': 'doc_${"b" * 64}'};
       case 'for-you/materials/a/archive':
         archived = true;
       case 'for-you/materials/a/restore':
@@ -357,6 +366,46 @@ void main() {
     expect(session.sent, '原有草稿，如何拍摄？');
     expect(session.files.single['name'], '演示脚本.md');
     expect(remove, findsNothing);
+  });
+
+  testWidgets('资料详情展示可下载的视频和压缩包，聊天只传资料引用', (tester) async {
+    final api = _NoticeApi();
+    api.files.addAll([
+      {'id': 'a' * 32, 'name': '演示.mp4', 'size': 104857600, 'sha256': 'a' * 64},
+      {
+        'id': 'b' * 32,
+        'name': '压缩包.zip',
+        'size': 1073741824,
+        'sha256': 'b' * 64,
+      },
+    ]);
+    final session = _DraftSession(api)..ready = true;
+    final conn = Connection('http://localhost', 'phone', 'test');
+    session.connection = conn;
+    session.forYou.connect(conn);
+    addTearDown(session.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: ChatScreen(session: session)));
+    for (final text in ['为你', '演示脚本']) {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('下载'), findsNWidgets(2));
+    expect(find.text('100 MiB'), findsOneWidget);
+    expect(find.text('1 GiB'), findsOneWidget);
+    await tester.tap(find.text('带到对话'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 个附件'), findsOneWidget);
+    expect(api.linked, isNull);
+    await tester.enterText(find.byType(TextField), '视频多久？');
+    await tester.tap(find.byTooltip('发送消息'));
+    await tester.pumpAndSettle();
+    expect(api.linked, 1);
+    expect(session.files.single['name'], '演示脚本.md');
+    expect(session.sent, '视频多久？');
+    expect(api.uploads, isEmpty);
   });
 
   testWidgets('资料批注可直接新增、重新打开、编辑和删除', (tester) async {

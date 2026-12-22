@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/for_you.dart';
+import '../data/material_download.dart';
+import '../widgets/material_downloads.dart';
 import '../l10n/app_language.dart';
 import '../widgets/markdown_content.dart';
 import '../widgets/material_annotations.dart';
@@ -25,7 +27,7 @@ class ForYouScreen extends StatefulWidget {
   final bool connected;
   final VoidCallback onSettings;
   final ValueChanged<String> bring;
-  final void Function(SupportMaterial, String) attach;
+  final void Function(SupportMaterial, String, int) attach;
 
   @override
   State<ForYouScreen> createState() => _ForYouScreenState();
@@ -39,6 +41,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
   bool searching = false;
   String? selected, content;
   String _quote = '';
+  List<MaterialFile> _files = const [];
   int request = 0;
   int? openedVersion;
   ForYouFeed get feed => widget.feed;
@@ -100,14 +103,20 @@ class _ForYouScreenState extends State<ForYouScreen> {
     final ticket = ++request;
     setState(() {
       selected = m.id;
+      _files = const [];
       _quote = '';
       openedVersion = m.version;
       content = null;
       failed = false;
     });
     try {
-      final text = await feed.open(m);
-      if (mounted && ticket == request) setState(() => content = text);
+      final detail = await feed.open(m);
+      if (mounted && ticket == request) {
+        setState(() {
+          content = detail.text;
+          _files = detail.files;
+        });
+      }
     } catch (_) {
       if (mounted && ticket == request) setState(() => failed = true);
     }
@@ -671,6 +680,12 @@ class _ForYouScreenState extends State<ForYouScreen> {
                     },
                     style: const TextStyle(fontSize: 15.5, height: 1.85),
                   ),
+                if (file != null && _files.isNotEmpty)
+                  MaterialDownloads(
+                    feed: feed,
+                    materialId: file.id,
+                    files: _files,
+                  ),
               ],
             ),
           ),
@@ -683,7 +698,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
                     ? () => widget.bring('$title\n${focus!.next}')
                     : content == null || busy
                     ? null
-                    : () => widget.attach(file, content!),
+                    : () => widget.attach(file, content!, _files.length),
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
                 label: Text(context.tr('带到对话')),
               ),

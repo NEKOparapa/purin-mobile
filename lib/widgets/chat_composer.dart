@@ -92,7 +92,11 @@ class _MaterialPreview extends StatelessWidget {
                 ),
                 if (MediaQuery.textScalerOf(context).scale(14) < 19)
                   Text(
-                    material.summary.isEmpty ? item.name : material.summary,
+                    material.count > 0
+                        ? '${context.tr('{0} 个附件', [material.count])} · ${material.summary}'
+                        : material.summary.isEmpty
+                        ? item.name
+                        : material.summary,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -341,14 +345,24 @@ class ChatComposerState extends State<ChatComposer>
         } else {
           if (item.uploaded == null) {
             setState(() => _uploadingName = item.name);
-            final bytes = await item.read();
-            if (!current()) return;
-            item.uploaded = await widget.session.api.uploadChatFile(
-              conn,
-              item.name,
-              bytes,
-              cancel: upload.future,
-            );
+            final source = item.material;
+            if (source != null && source.count > 0) {
+              item.uploaded = await widget.session.api.materialDocument(
+                conn,
+                source.id,
+                source.version,
+                item.name,
+              );
+            } else {
+              final bytes = await item.read();
+              if (!current()) return;
+              item.uploaded = await widget.session.api.uploadChatFile(
+                conn,
+                item.name,
+                bytes,
+                cancel: upload.future,
+              );
+            }
             if (!current()) return;
           }
           documents.add(item.uploaded!);

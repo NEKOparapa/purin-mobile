@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'agent_api.dart';
+import 'material_download.dart';
 
 class SupportMaterial {
   SupportMaterial.fromJson(Json item)
@@ -57,6 +58,17 @@ class SupportFocus {
 
 class ForYouFeed extends ChangeNotifier {
   ForYouFeed(this.api);
+  final _downloads = <String, MaterialDownload>{};
+  MaterialDownload download(String id, MaterialFile file) => _downloads
+      .putIfAbsent(file.id, () => MaterialDownload(_connection!, id, file));
+
+  void _stopDownloads() {
+    for (final item in _downloads.values) {
+      item.dispose();
+    }
+    _downloads.clear();
+  }
+
   final AgentApi api;
   List<SupportMaterial> materials = [];
   List<SupportFocus> focuses = [];
@@ -69,6 +81,7 @@ class ForYouFeed extends ChangeNotifier {
   DateTime? _lastRefresh;
 
   void connect(Connection conn) {
+    _stopDownloads();
     _revision++;
     _connection = conn;
     materials = [];
@@ -118,7 +131,9 @@ class ForYouFeed extends ChangeNotifier {
     return value;
   }
 
-  Future<String> open(SupportMaterial material) async {
+  Future<({String text, List<MaterialFile> files})> open(
+    SupportMaterial material,
+  ) async {
     final conn = _connection!;
     final result = await api.request(
       conn,
@@ -129,12 +144,19 @@ class ForYouFeed extends ChangeNotifier {
       throw StateError('Connection changed');
     }
     final content = result['content'] as String;
+    if (result['version'] != null && result['version'] != material.version) {
+      throw StateError('Material changed');
+    }
+    final attachments = (result['attachments'] as List? ?? const [])
+        .cast<Json>()
+        .map(MaterialFile.fromJson)
+        .toList();
     _revision++;
     for (final item in materials) {
       if (item.id == material.id) item.read = true;
     }
     notifyListeners();
-    return content;
+    return (text: content, files: attachments);
   }
 
   Future<List<MaterialAnnotation>> annotations(
@@ -182,6 +204,7 @@ class ForYouFeed extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopDownloads();
     super.dispose();
   }
 }

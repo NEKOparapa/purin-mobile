@@ -14,16 +14,33 @@ class ChatAttachment {
   ChatAttachment._(this.name, this.file, this.jpeg) : material = null;
   ChatAttachment.material({
     required String id,
+    int version = 1,
+    int count = 0,
     required this.name,
     required String title,
     required String summary,
     required String content,
   }) : file = null,
        jpeg = null,
-       material = (id: id, title: title, summary: summary, content: content);
+       material = (
+         id: id,
+         title: title,
+         summary: summary,
+         content: content,
+         version: version,
+         count: count,
+       );
   final String name;
   final File? file;
-  final ({String id, String title, String summary, String content})? material;
+  final ({
+    String id,
+    String title,
+    String summary,
+    String content,
+    int version,
+    int count,
+  })?
+  material;
   final Uint8List? jpeg;
   Json? uploaded;
   static const maxCount = 4;
@@ -154,6 +171,7 @@ String chatMediaError(
   return language.text(switch (error) {
     FormatException(:final message) || StateError(:final message) => message,
     ApiError(code: 'asr_key_missing') => '请先在后端配置语音转写密钥',
+    ApiError(code: 'material_changed' || 'not_found') => '资料已更新，请重新添加。',
     ApiError(code: 'unsupported_file') => '后端无法解析此文件格式',
     ApiError(code: 'invalid_filename') => '文件名无效，请重命名后重试',
     ApiError(code: 'file_conversion_failed') => '文件无法解析，请检查文件是否损坏或加密',
