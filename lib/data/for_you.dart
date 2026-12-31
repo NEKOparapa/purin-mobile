@@ -42,20 +42,6 @@ class MaterialAnnotation {
   final DateTime updated;
 }
 
-class SupportFocus {
-  SupportFocus.fromJson(Json item)
-    : id = item['id'] as String,
-      goal = item['goal'] as String,
-      next = item['next_step'] as String,
-      version = item['version'] as int,
-      standalone = item['standalone'] == true,
-      paused = item['status'] == 'paused';
-
-  final String id, goal, next;
-  final int version;
-  final bool paused, standalone;
-}
-
 class ForYouFeed extends ChangeNotifier {
   ForYouFeed(this.api);
   final _downloads = <String, MaterialDownload>{};
@@ -71,8 +57,7 @@ class ForYouFeed extends ChangeNotifier {
 
   final AgentApi api;
   List<SupportMaterial> materials = [];
-  List<SupportFocus> focuses = [];
-  bool loaded = false, failed = false, enabled = false;
+  bool loaded = false, failed = false;
   bool get unread => materials.any((item) => !item.read && !item.archived);
   Connection? _connection;
   Object? get connectionKey => _connection;
@@ -85,8 +70,7 @@ class ForYouFeed extends ChangeNotifier {
     _revision++;
     _connection = conn;
     materials = [];
-    focuses = [];
-    loaded = failed = enabled = false;
+    loaded = failed = false;
     _lastRefresh = null;
   }
 
@@ -108,13 +92,7 @@ class ForYouFeed extends ChangeNotifier {
           .cast<Json>()
           .map(SupportMaterial.fromJson)
           .toList();
-      final work = (result['focuses'] as List)
-          .cast<Json>()
-          .map(SupportFocus.fromJson)
-          .toList();
       materials = files;
-      focuses = work;
-      enabled = result['enabled'] == true;
       loaded = true;
       failed = false;
     } catch (_) {
@@ -185,15 +163,10 @@ class ForYouFeed extends ChangeNotifier {
         .toList();
   }
 
-  Future<void> toggle(Object entry) async {
+  Future<void> toggle(SupportMaterial entry) async {
     final conn = _connection!;
-    final path = switch (entry) {
-      SupportMaterial m =>
-        'materials/${_id(m.id)}/${m.archived ? "restore" : "archive"}',
-      SupportFocus f =>
-        'focuses/${_id(f.id)}/${f.version}/${f.paused ? "resume" : "pause"}',
-      _ => throw ArgumentError(),
-    };
+    final path =
+        'materials/${_id(entry.id)}/${entry.archived ? "restore" : "archive"}';
     try {
       await api.request(conn, 'for-you/$path', body: {});
     } finally {

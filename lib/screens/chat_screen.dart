@@ -213,11 +213,6 @@ class _ChatScreenState extends State<ChatScreen> {
                   Navigator.of(context).pop();
                   _focus.requestFocus();
                 },
-                bring: (text) {
-                  final old = _input.text;
-                  Navigator.of(context).pop();
-                  _fillPrompt(old.isEmpty ? text : '$old\n\n$text');
-                },
               ),
             ),
             if (islandId != null)

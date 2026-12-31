@@ -10,8 +10,7 @@ import '../l10n/app_language.dart';
 import '../widgets/markdown_content.dart';
 import '../widgets/material_annotations.dart';
 import '../widgets/shared.dart';
-
-enum _View { all, materials, focuses }
+import '../widgets/postcard.dart';
 
 class ForYouScreen extends StatefulWidget {
   const ForYouScreen({
@@ -19,14 +18,12 @@ class ForYouScreen extends StatefulWidget {
     required this.feed,
     required this.connected,
     required this.onSettings,
-    required this.bring,
     required this.attach,
   });
 
   final ForYouFeed feed;
   final bool connected;
   final VoidCallback onSettings;
-  final ValueChanged<String> bring;
   final void Function(SupportMaterial, String, int) attach;
 
   @override
@@ -35,7 +32,6 @@ class ForYouScreen extends StatefulWidget {
 
 class _ForYouScreenState extends State<ForYouScreen> {
   bool archived = false, busy = false, failed = false;
-  _View view = _View.all;
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   bool searching = false;
@@ -122,11 +118,11 @@ class _ForYouScreenState extends State<ForYouScreen> {
     }
   }
 
-  Future<void> _toggle(Object entry) async {
+  Future<void> _toggle(SupportMaterial entry) async {
     setState(() => busy = true);
     try {
       await feed.toggle(entry);
-      if (mounted && entry is SupportMaterial && selected == entry.id) _back();
+      if (mounted && selected == entry.id) _back();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -148,10 +144,10 @@ class _ForYouScreenState extends State<ForYouScreen> {
       ListenableBuilder(listenable: feed, builder: (context, _) => _page());
 
   Widget _page() {
-    final files = feed.materials.where((m) => m.archived == archived).toList();
-    final file = files.where((m) => m.id == selected).firstOrNull;
-    final focus = feed.focuses.where((f) => f.id == selected).firstOrNull;
-    final detail = file != null || focus != null;
+    final file = feed.materials
+        .where((m) => m.archived == archived && m.id == selected)
+        .firstOrNull;
+    final detail = file != null;
     final safeTop = MediaQuery.paddingOf(context).top;
     final toolbarHeight =
         kToolbarHeight +
@@ -161,9 +157,14 @@ class _ForYouScreenState extends State<ForYouScreen> {
         );
     final topInset = safeTop + toolbarHeight;
     return PopScope(
-      canPop: !detail && !archived,
+      canPop: !detail && !archived && !searching,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _back(toggleArchive: !detail && archived);
+        if (popped) return;
+        if (!detail && searching) {
+          _setSearch(false);
+        } else {
+          _back(toggleArchive: !detail && archived);
+        }
       },
       child: Stack(
         fit: StackFit.expand,
@@ -171,9 +172,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
-              child: detail
-                  ? _detail(file, focus, topInset)
-                  : _list(files, topInset),
+              child: detail ? _detail(file, topInset) : _list(topInset),
             ),
           ),
           Positioned(
@@ -210,15 +209,37 @@ class _ForYouScreenState extends State<ForYouScreen> {
                 color: color,
                 constraints: target,
               ),
-              if (!archived && !detail)
-                IconButton(
-                  onPressed: () => _back(toggleArchive: true),
-                  tooltip: context.tr('归档'),
-                  icon: const Icon(Icons.archive_outlined),
-                  iconSize: 18,
-                  color: color,
-                  constraints: target,
+              if (!detail && searching) ...[
+                ..._searchBar(),
+              ] else if (!detail) ...[
+                Expanded(
+                  child: Text(
+                    context.tr(archived ? '已归档' : '为你'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
+                if (widget.connected && feed.loaded)
+                  IconButton(
+                    tooltip: context.tr(archived ? '搜索归档资料' : '搜索资料'),
+                    onPressed: () => _setSearch(true),
+                    icon: const Icon(Icons.search_rounded, size: 22),
+                    color: color,
+                    constraints: target,
+                  ),
+                if (!archived)
+                  IconButton(
+                    onPressed: () => _back(toggleArchive: true),
+                    tooltip: context.tr('归档'),
+                    icon: const Icon(Icons.archive_outlined),
+                    iconSize: 21,
+                    color: color,
+                    constraints: target,
+                  ),
+              ],
             ],
           ),
         ),
@@ -226,406 +247,220 @@ class _ForYouScreenState extends State<ForYouScreen> {
     );
   }
 
-  Widget _list(List<SupportMaterial> files, double topInset) {
+  List<Widget> _searchBar() {
     final colors = Theme.of(context).colorScheme;
-    final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
-    final query = _search.text.trim().toLowerCase();
-    bool matches(String field) => field.toLowerCase().contains(query);
-    final papers = [
-      if (archived || view != _View.focuses)
-        for (final (index, m) in files.indexed)
-          if (matches(m.name) || matches(m.summary)) (index, m),
+    final prompt = context.tr(archived ? '搜索归档资料' : '搜索资料');
+    return [
+      Expanded(
+        child: TextField(
+          controller: _search,
+          focusNode: _searchFocus,
+          onChanged: (_) => setState(() {}),
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(fontSize: 14),
+          decoration: InputDecoration(
+            hintText: prompt,
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: context.tr('清除搜索'),
+                    onPressed: () => _setSearch(true),
+                    icon: const Icon(Icons.close_rounded, size: 17),
+                  ),
+            filled: true,
+            fillColor: colors.surfaceContainerLowest,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: colors.outlineVariant),
+            ),
+          ),
+        ),
+      ),
+      TextButton(
+        onPressed: () => _setSearch(false),
+        child: Text(context.tr('取消')),
+      ),
     ];
-    final work = [
-      if (!archived && view != _View.materials)
-        for (final (index, f) in feed.focuses.indexed)
-          if (matches(f.goal) || matches(f.next)) (index, f),
+  }
+
+  Widget _list(double topInset) {
+    final query = _search.text.trim().toLowerCase();
+    final papers = [
+      for (final m in feed.materials)
+        if (m.archived == archived &&
+            (m.name.toLowerCase().contains(query) ||
+                m.summary.toLowerCase().contains(query)))
+          m,
     ];
     final empty = query.isNotEmpty
         ? '没有匹配的内容'
         : archived
         ? '还没有归档的资料。'
-        : switch (view) {
-            _View.all => '资料和跟进事项会出现在这里。',
-            _View.materials => '准备好的资料会出现在这里。',
-            _View.focuses => '暂时没有跟进中的事项。',
-          };
-    return Padding(
-      padding: EdgeInsets.only(top: topInset + 4),
-      child: Column(
-        children: [
-          _bar(files.length),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: feed.refresh,
-              child: ListView(
-                key: PageStorageKey('support-$archived-$view-$searching'),
-                physics: const AlwaysScrollableScrollPhysics(),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-                children: [
-                  if (!widget.connected)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: widget.onSettings,
-                        child: Text(context.tr('打开连接设置')),
-                      ),
-                    )
-                  else ...[
-                    if (feed.failed)
-                      TextButton(
-                        onPressed: feed.refresh,
-                        child: Text(context.tr('读取失败，点击重试')),
-                      ),
-                    if (!feed.loaded && !feed.failed)
-                      Text(context.tr('正在读取…'), style: muted),
-                    if (feed.loaded) ...[
-                      if (papers.isEmpty && work.isEmpty)
-                        Text(context.tr(empty), style: muted),
-                      for (final (index, item) in papers)
-                        _row(
-                          item.title,
-                          item.summary,
-                          index,
-                          () => _open(item),
-                          time: _time(item.created),
-                          unread: !item.read,
-                        ),
-                      if (work.isNotEmpty && view == _View.all)
-                        _heading(context.tr('正在跟进'), first: papers.isEmpty),
-                      for (final (index, item) in work)
-                        _row(
-                          item.goal,
-                          item.paused || !item.standalone && !feed.enabled
-                              ? context.tr('已暂停')
-                              : item.next,
-                          index,
-                          () => setState(() => selected = item.id),
-                        ),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bar(int count) {
-    final gap = context.appLanguage == AppLanguage.english ? 12.0 : 20.0;
-    final colors = Theme.of(context).colorScheme;
-    final prompt = context.tr(
-      archived
-          ? '搜索归档资料'
-          : switch (view) {
-              _View.all => '搜索资料和跟进事项',
-              _View.materials => '搜索资料',
-              _View.focuses => '搜索跟进事项',
-            },
+        : '准备好的资料会出现在这里。';
+    final muted = TextStyle(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     return Padding(
-      padding: const EdgeInsets.only(left: 20, right: 12),
-      child: Row(
-        children: [
-          if (searching) ...[
-            Expanded(
-              child: TextField(
-                controller: _search,
-                focusNode: _searchFocus,
-                onChanged: (_) => setState(() {}),
-                textInputAction: TextInputAction.search,
-                style: const TextStyle(fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: prompt,
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: context.tr('清除搜索'),
-                          onPressed: () => _setSearch(true),
-                          icon: const Icon(Icons.close_rounded, size: 17),
-                        ),
-                  filled: true,
-                  fillColor: colors.surfaceContainerLowest,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(13),
-                    borderSide: BorderSide(color: colors.outlineVariant),
+      padding: EdgeInsets.only(top: topInset),
+      child: RefreshIndicator(
+        onRefresh: feed.refresh,
+        child: CustomScrollView(
+          key: PageStorageKey('support-$archived-$searching'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            if (!widget.connected)
+              SliverToBoxAdapter(
+                child: TextButton(
+                  onPressed: widget.onSettings,
+                  child: Text(context.tr('打开连接设置')),
+                ),
+              )
+            else ...[
+              if (feed.failed)
+                SliverToBoxAdapter(
+                  child: TextButton(
+                    onPressed: feed.refresh,
+                    child: Text(context.tr('读取失败，点击重试')),
                   ),
                 ),
-              ),
-            ),
-            TextButton(
-              onPressed: () => _setSearch(false),
-              child: Text(context.tr('取消')),
-            ),
-          ] else ...[
-            Expanded(
-              child: archived || !widget.connected || !feed.loaded
-                  ? Semantics(
-                      header: true,
-                      child: Text(
-                        context.tr(archived ? '已归档' : '为你'),
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    )
-                  : SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _tab(_View.all, context.tr('为你')),
-                          SizedBox(width: gap),
-                          _tab(_View.materials, context.tr('资料'), count),
-                          SizedBox(width: gap),
-                          _tab(
-                            _View.focuses,
-                            context.tr('跟进'),
-                            feed.focuses.length,
-                          ),
-                        ],
-                      ),
+              if (!feed.failed && papers.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      context.tr(feed.loaded ? empty : '正在读取…'),
+                      style: muted,
                     ),
-            ),
-            if (widget.connected && feed.loaded)
-              IconButton(
-                tooltip: prompt,
-                onPressed: () => _setSearch(true),
-                icon: const Icon(Icons.search_rounded, size: 22),
-                color: colors.onSurfaceVariant,
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _tab(_View id, String label, [int count = 0]) {
-    final active = id == view;
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: active,
-      button: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(() => view = id),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 46),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: context.appLanguage == AppLanguage.english
-                            ? 14
-                            : active
-                            ? 21
-                            : 16,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                        color: active
-                            ? colors.onSurface
-                            : colors.onSurfaceVariant,
-                      ),
-                    ),
-                    if (count > 0) ...[
-                      const SizedBox(width: 5),
-                      Text(
-                        '$count',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                child: AnimatedContainer(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 150),
-                  width: active ? 22 : 0,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: colors.primary,
-                    borderRadius: BorderRadius.circular(4),
                   ),
+                ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+                sliver: SliverList.separated(
+                  itemCount: papers.length,
+                  itemBuilder: (_, i) => _card(papers[i]),
+                  separatorBuilder: (_, _) => const SizedBox(height: 16),
                 ),
               ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _heading(String text, {bool first = false}) => Padding(
-    padding: EdgeInsets.only(top: first ? 0 : 24, bottom: 12),
-    child: Text(
-      text,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-    ),
-  );
-
-  Widget _row(
-    String title,
-    String subtitle,
-    int index,
-    VoidCallback onTap, {
-    String? time,
-    bool unread = false,
-  }) {
+  Widget _card(SupportMaterial item) {
     final colors = Theme.of(context).colorScheme;
-    final file = time != null;
-    final tint = index.isEven
-        ? colors.primary
-        : file
-        ? const Color(0xffbd8436)
-        : const Color(0xff369c86);
-    return Padding(
-      padding: EdgeInsets.only(bottom: file ? 12 : 2),
-      child: Material(
-        color: file ? colors.surfaceContainerLowest : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: file
-              ? BorderSide(color: colors.outlineVariant)
-              : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: file ? 14 : 6,
-              vertical: file ? 15 : 12,
-            ),
-            child: Row(
+    final muted = colors.onSurfaceVariant;
+    return Material(
+      key: ValueKey(item.id),
+      color: colors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(19),
+      clipBehavior: Clip.antiAlias,
+      elevation: 2,
+      shadowColor: colors.shadow.withValues(alpha: .13),
+      child: InkWell(
+        onTap: () => _open(item),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
               children: [
-                Container(
-                  width: file ? 46 : 38,
-                  height: file ? 62 : 38,
-                  decoration: BoxDecoration(
-                    color: tint.withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(file ? 9 : 20),
-                    border: file
-                        ? Border(
-                            left: BorderSide(
-                              color: tint.withValues(alpha: .13),
-                              width: 4,
-                            ),
-                          )
-                        : null,
-                  ),
-                  child: Icon(
-                    file
-                        ? (index.isEven
-                              ? Icons.description_outlined
-                              : Icons.menu_book_rounded)
-                        : Icons.track_changes_outlined,
-                    color: tint,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
+                Postcard(id: item.id, title: item.title, summary: item.summary),
+                if (!item.read)
+                  Positioned(
+                    left: 14,
+                    top: 12,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xf2ffffff),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: colors.onSurfaceVariant,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 9,
                         ),
-                      ),
-                      if (time != null) ...[
-                        const SizedBox(height: 6),
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 7,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
+                            const Badge(backgroundColor: Color(0xff347bed)),
+                            const SizedBox(width: 5),
                             Text(
-                              time,
-                              style: TextStyle(
-                                color: colors.onSurfaceVariant,
-                                fontSize: 12,
+                              context.tr('未读'),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xff284466),
                               ),
                             ),
-                            if (unread)
-                              Semantics(
-                                label: context.tr('未查看'),
-                                child: Badge(backgroundColor: colors.primary),
-                              ),
                           ],
                         ),
-                      ],
-                    ],
+                      ),
+                    ),
                   ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 19,
-                  color: colors.onSurfaceVariant,
-                ),
               ],
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 15, 18, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.summary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, height: 1.6, color: muted),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _time(item.created),
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ),
+                      Icon(Icons.arrow_forward_rounded, size: 17, color: muted),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _detail(SupportMaterial? file, SupportFocus? focus, double topInset) {
-    final title = file?.title ?? focus!.goal;
-    final markdown =
-        file == null ||
-        RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(file.name);
-    final body = focus?.next ?? content;
-    final hasHeading =
-        file != null && markdown && RegExp(r'^\s*#\s+\S').hasMatch(body ?? '');
+  Widget _detail(SupportMaterial file, double topInset) {
+    final title = file.title;
+    final markdown = RegExp(
+      r'\.(md|markdown)$',
+      caseSensitive: false,
+    ).hasMatch(file.name);
+    final body = content;
+    final hasHeading = markdown && RegExp(r'^\s*#\s+\S').hasMatch(body ?? '');
     final colors = Theme.of(context).colorScheme;
-    final paused = focus?.paused ?? false;
-    final enabled = feed.enabled || focus?.standalone == true;
-    final actionStyle = file == null
-        ? null
-        : const ButtonStyle(
-            minimumSize: WidgetStatePropertyAll(Size(48, 46)),
-            padding: WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 10),
-            ),
-          );
+    const actionStyle = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(48, 46)),
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(20, topInset, 20, 12),
       child: Column(
@@ -636,9 +471,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               children: [
                 Text(
-                  file != null
-                      ? '${file.name} · ${_time(file.created)}'
-                      : context.tr(paused || !enabled ? '已暂停' : '正在跟进'),
+                  '${file.name} · ${_time(file.created)}',
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
                     fontSize: 13,
@@ -653,11 +486,8 @@ class _ForYouScreenState extends State<ForYouScreen> {
                       fontSize: 23,
                     ),
                   ),
-                if (focus != null)
-                  _heading(context.tr('下一步'))
-                else if (!hasHeading)
-                  const SizedBox(height: 22),
-                if (failed && file != null)
+                if (!hasHeading) const SizedBox(height: 22),
+                if (failed)
                   TextButton(
                     onPressed: () => _open(file),
                     child: Text(context.tr('读取失败，点击重试')),
@@ -666,9 +496,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
                   MarkdownContent(
                     body,
                     article: true,
-                    onSelection: file == null
-                        ? null
-                        : (text) => _quote = text.trim(),
+                    onSelection: (text) => _quote = text.trim(),
                   )
                 else
                   SelectableText(
@@ -680,7 +508,7 @@ class _ForYouScreenState extends State<ForYouScreen> {
                     },
                     style: const TextStyle(fontSize: 15.5, height: 1.85),
                   ),
-                if (file != null && _files.isNotEmpty)
+                if (_files.isNotEmpty)
                   MaterialDownloads(
                     feed: feed,
                     materialId: file.id,
@@ -690,56 +518,37 @@ class _ForYouScreenState extends State<ForYouScreen> {
             ),
           ),
           Wrap(
-            spacing: file == null ? 10 : 8,
+            spacing: 8,
             children: [
               FilledButton.icon(
                 style: actionStyle,
-                onPressed: file == null
-                    ? () => widget.bring('$title\n${focus!.next}')
-                    : content == null || busy
+                onPressed: content == null || busy
                     ? null
                     : () => widget.attach(file, content!, _files.length),
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
                 label: Text(context.tr('带到对话')),
               ),
-              if (file != null)
-                OutlinedButton.icon(
-                  style: actionStyle,
-                  onPressed: content == null || busy
-                      ? null
-                      : () => showMaterialAnnotations(
-                          context,
-                          feed: feed,
-                          file: file,
-                          quote: _quote,
-                        ),
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: Text(context.tr('批注')),
-                ),
               OutlinedButton.icon(
                 style: actionStyle,
-                onPressed: busy || focus != null && !enabled
+                onPressed: content == null || busy
                     ? null
-                    : () => _toggle(file ?? focus!),
+                    : () => showMaterialAnnotations(
+                        context,
+                        feed: feed,
+                        file: file,
+                        quote: _quote,
+                      ),
+                icon: const Icon(Icons.edit_note_rounded, size: 18),
+                label: Text(context.tr('批注')),
+              ),
+              OutlinedButton.icon(
+                style: actionStyle,
+                onPressed: busy ? null : () => _toggle(file),
                 icon: Icon(
-                  file != null
-                      ? (archived
-                            ? Icons.unarchive_outlined
-                            : Icons.archive_outlined)
-                      : paused
-                      ? Icons.play_arrow_rounded
-                      : Icons.pause_rounded,
+                  archived ? Icons.unarchive_outlined : Icons.archive_outlined,
                   size: 17,
                 ),
-                label: Text(
-                  context.tr(
-                    file != null
-                        ? (archived ? '移回已备好' : '归档')
-                        : paused
-                        ? '恢复跟进'
-                        : '暂停跟进',
-                  ),
-                ),
+                label: Text(context.tr(archived ? '移回已备好' : '归档')),
               ),
             ],
           ),

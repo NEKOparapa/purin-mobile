@@ -73,7 +73,7 @@ class _NoticeApi extends AgentApi {
     return {'name': name, 'id': 'upload1'};
   }
 
-  bool read = false, archived = false, paused = false, seen = false;
+  bool read = false, archived = false, seen = false;
   String? action;
   int revision = 1;
   Json get notice => {
@@ -118,8 +118,8 @@ class _NoticeApi extends AgentApi {
             'id': 'f',
             'goal': '准备发布',
             'next_step': '检查清单',
-            'status': paused ? 'paused' : 'active',
-            'version': paused ? 2 : 1,
+            'status': 'active',
+            'version': 1,
           },
         ],
         'enabled': true,
@@ -163,10 +163,6 @@ class _NoticeApi extends AgentApi {
         archived = true;
       case 'for-you/materials/a/restore':
         archived = false;
-      case 'for-you/focuses/f/1/pause':
-        paused = true;
-      case 'for-you/focuses/f/2/resume':
-        paused = false;
       default:
         throw StateError(path);
     }
@@ -269,7 +265,7 @@ void main() {
     expect(find.text('提交演示'), findsOneWidget);
   });
 
-  testWidgets('资料归档、恢复和跟进操作独立于提醒，带到对话保留草稿', (tester) async {
+  testWidgets('资料归档和恢复独立于提醒，带到对话保留草稿', (tester) async {
     final api = _NoticeApi();
     final session = _DraftSession(api)..ready = true;
     final conn = Connection('http://localhost', 'phone', 'test');
@@ -323,14 +319,7 @@ void main() {
     await tap('移回已备好');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tap('准备发布');
-    expect(find.text('批注'), findsNothing);
-    await tap('暂停跟进');
-    expect(api.paused, isTrue);
-    await tap('恢复跟进');
-    expect(api.paused, isFalse);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    expect(find.text('准备发布'), findsNothing);
     await tap('演示脚本');
     await tap('带到对话');
     final input = find.byType(TextField);
@@ -457,7 +446,7 @@ void main() {
     expect('先对准镜头。', contains(api.notes.single['quote']));
   });
 
-  testWidgets('为你可分类、搜索摘要和下一步，返回列表保留筛选并且不误标已读', (tester) async {
+  testWidgets('为你只显示资料卡片，搜索摘要不误标已读，返回列表保留搜索', (tester) async {
     final api = _NoticeApi();
     final session = MobileSession(DeviceStore(), api);
     final conn = Connection('http://localhost', 'phone', 'test');
@@ -475,7 +464,8 @@ void main() {
 
     await tap(find.text('为你'));
     expect(find.textContaining('份资料已备好'), findsNothing);
-    await tap(find.text('资料'));
+    expect(find.text('跟进'), findsNothing);
+    expect(find.text('未读'), findsOneWidget);
     expect(find.text('演示脚本'), findsOneWidget);
     expect(find.text('准备发布'), findsNothing);
     await tap(find.byTooltip('搜索资料'));
@@ -488,29 +478,24 @@ void main() {
     expect(find.text('没有匹配的内容'), findsOneWidget);
     await tap(find.byTooltip('清除搜索'));
     expect(find.text('演示脚本'), findsOneWidget);
-    await tap(find.text('取消'));
-    await tap(find.text('跟进'));
-    expect(find.text('演示脚本'), findsNothing);
-    await tap(find.byTooltip('搜索跟进事项'));
-    await tester.enterText(find.byType(TextField), '清单');
+    await tester.enterText(find.byType(TextField), '镜头');
     await tester.pumpAndSettle();
-    await tap(find.text('准备发布'));
-    expect(find.text('暂停跟进'), findsOneWidget);
+    await tap(find.text('演示脚本'));
+    expect(find.text('批注'), findsOneWidget);
     expect(find.text('为你'), findsNothing);
     await tap(find.byTooltip('返回列表'));
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '清单',
+      '镜头',
     );
     await tap(find.text('取消'));
     await tap(find.byTooltip('归档'));
     expect(find.byTooltip('搜索归档资料'), findsOneWidget);
     expect(find.text('还没有归档的资料。'), findsOneWidget);
     await tap(find.byTooltip('返回为你'));
-    expect(find.text('演示脚本'), findsNothing);
-    await tap(find.text('为你'));
     expect(find.text('演示脚本'), findsOneWidget);
-    expect(find.text('准备发布'), findsOneWidget);
+    expect(find.text('未读'), findsNothing);
+    expect(find.text('准备发布'), findsNothing);
   });
 
   test('缺少时区的日程时间不可当作手机本地时间', () {
